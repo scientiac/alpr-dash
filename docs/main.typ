@@ -35,7 +35,7 @@
 
 Automatic number plate recognition (ANPR) is used for parking, access control and traffic monitoring. The system has to find vehicles and their small plates in a busy picture, read the characters despite blur, shadows and odd angles, record each vehicle once, and say honestly when it is not sure.
 
-This report describes a complete, deployable web application built to the internship assignment. It is a separate *backend* (Python, Django REST API and a processing worker) and *frontend* (React with shadcn/ui), signed in with Google, with admin approval of users, a database and file storage that can run on one computer or on a server, and models that can be retrained for other countries and swapped without changing code. A companion document, *Training and Swapping Models* (`docs/training.pdf`), explains how to train and test new models.
+This report describes a complete, deployable web application built to the internship assignment. It is a separate *backend* (Python, Django REST API and a processing worker) and *frontend* (React with shadcn/ui), signed in with Google, with admin approval of users, a database and file storage that can run on one computer or on a server, and models that can be retrained for other countries and swapped without changing code. Two companion documents go with it: *Administration and Deployment* (`docs/operations.pdf`) covers roles and permissions, Google sign-in setup, deployment, backups and security, and *Training and Swapping Models* (`docs/training.pdf`) explains how to train and test new models.
 
 == What the system does
 
@@ -265,7 +265,7 @@ The frontend is a React single-page app with shadcn/ui components, a collapsible
 
 = Sign-in and Access
 
-Users sign in only with Google. The browser gets an ID token from Google Identity Services and sends it to the API, which checks its signature against Google's keys, the audience (our client ID), the issuer and that the email is verified, then starts a session (an HTTP-only cookie). New users are *pending* and see a waiting page until an admin approves them. Admins are set at deployment: every email in `ADMIN_EMAILS` becomes an admin and is approved automatically on first sign-in; admins can make other admins. Disabled users cannot sign in.
+Users sign in only with Google. The browser gets an ID token from Google Identity Services and sends it to the API, which checks its signature against Google's keys, the audience (our client ID), the issuer and that the email is verified, then starts a session (an HTTP-only cookie). New users are *pending* and see a waiting page until an admin approves them. Admins are set at deployment: every email in `ADMIN_EMAILS` becomes an admin and is approved automatically on first sign-in; admins can make other admins. Disabled users cannot sign in. Members add information (uploads, reviews, watchlist entries); admins also remove it and manage users, cameras and models. The full permission table is in the administration document.
 
 Other protections: CSRF tokens on every change, secure cookies over HTTPS, files only through the API, uploads checked by type, size and decoding, model packages checked for unsafe paths and actually loaded before installing, and the data folder readable only by its owner. For local work without a Google client, `DEV_LOGIN=1` allows signing in with any email, but only while `DEBUG=1`.
 

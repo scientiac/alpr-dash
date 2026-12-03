@@ -2,7 +2,7 @@ A License Plate Number Recognition Dashboard
 
 ![preview](./image.png)
 
-Documentation: [report (PDF)](./docs/main.pdf) · [training and swapping models (PDF)](./docs/training.pdf)
+Documentation: [report](./docs/main.pdf) · [administration and deployment](./docs/operations.pdf) · [training and swapping models](./docs/training.pdf) (PDF)
 
 Upload traffic videos or connect cameras; the system detects and tracks vehicles, reads
 their number plates and keeps searchable records with photos. Google sign-in, admin
