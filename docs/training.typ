@@ -160,8 +160,8 @@ Split it 90/10 into `train.csv` and `val.csv`, by *video*, not by image, so the 
 The easiest source of training data is the system itself:
 
 + Process footage with the current profile (*Uploads* or a camera).
-+ On *Traffic records*, open each record and correct what is wrong: plate text, status, vehicle type, colour, make, direction. *Save corrections* (or *Mark as checked* when it is right). The models' first values are kept on the record, so you can see later what they got wrong. Filter *Checked: Not checked* to find the rest.
-+ *Export → Training data → From checked records* (the current filters apply, e.g. one camera or one week). The zip has:
++ Open *Check records* (or *Check these* on Traffic records to keep its filters). It shows the unchecked records one at a time, oldest first, with the plate box drawn on the photo. Fix what is wrong (plate, status, vehicle type, colour, make, direction) and press *Enter*: it saves in the background and moves to the next. Keyboard: *E* edit the plate, *→* skip, *←* back, *U* unreadable, *1–5* vehicle type, *I* or *O* direction, *Esc* stop typing. The models' first values are kept on each record, so you can see later what they got wrong.
++ *Export → Training data → From checked records* (on either page; the current filters apply, e.g. one camera or one week). The zip has:
   - `ocr/`: plate crops, `train.csv`, `val.csv`, `plate_config.yaml` (alphabet made from the plates), ready for fast-plate-ocr;
   - `detector/`: vehicle photos with the plate box in YOLO format and `data.yaml`, for a plate detector;
   - `vehicles/`: vehicle photos and `labels.csv` (type, colour, make, direction), for vehicle classifiers or to measure the attribute model.

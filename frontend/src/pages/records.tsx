@@ -1,18 +1,17 @@
 import { useEffect, useState } from "react"
-import { useSearchParams } from "react-router"
+import { Link, useSearchParams } from "react-router"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { ChevronDown, Download, Search, X } from "lucide-react"
+import { ClipboardCheck, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Empty, PageHeader, StatusBadge, TypeLabel, WatchBadge } from "@/components/common"
 import { RecordDialog } from "@/components/record-dialog"
+import { ExportMenu } from "@/components/export-menu"
 import { Help, WithHelp } from "@/components/help"
-import { api, download, media, qs, type RecordRow, type Similar } from "@/lib/api"
-import { toast } from "sonner"
+import { api, media, qs, type RecordRow, type Similar } from "@/lib/api"
 import { cap, dateTime, num, TYPES, videoTime } from "@/lib/format"
 
 const PAGE = 50
@@ -38,16 +37,8 @@ export function Records() {
     <>
       <PageHeader title="Traffic records" description="Every vehicle recorded, with its evidence photos" help="records">
         <Help id="records.export" />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="outline"><Download />Export<ChevronDown /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuItem asChild><a href={`/api/records/export.csv?${qs(f)}`}>Records as CSV</a></DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-muted-foreground flex items-center gap-1.5 text-xs font-normal">Training data (zip)<Help id="records.training" /></DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => download(`/records/export-training.zip?${qs(f)}`).catch((e) => toast.error(e.message))}>From checked records</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => download(`/records/export-training.zip?${qs({ ...f, include: "all" })}`).catch((e) => toast.error(e.message))}>From all matching records</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Button asChild variant="outline"><Link to={`/check?${qs({ ...f, reviewed: "" })}`}><ClipboardCheck />Check these</Link></Button>
+        <ExportMenu filters={f} />
       </PageHeader>
       <Card className="sticky top-14 z-10 py-3"><CardContent className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64"><Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />

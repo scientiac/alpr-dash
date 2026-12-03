@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react"
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router"
 import { useQuery } from "@tanstack/react-query"
 import { useTheme } from "@/lib/theme"
-import { BarChart3, Boxes, Camera, ChevronsUpDown, LayoutDashboard, ListChecks, LogOut, Moon, ScanLine, ShieldAlert, Sun, Upload, Users } from "lucide-react"
+import { BarChart3, Boxes, Camera, ChevronsUpDown, ClipboardCheck, LayoutDashboard, ListChecks, LogOut, Moon, ScanLine, ShieldAlert, Sun, Upload, Users } from "lucide-react"
 import { toast } from "sonner"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -16,6 +16,7 @@ const MAIN = [
   { to: "/live", label: "Live", icon: Camera },
   { to: "/uploads", label: "Uploads", icon: Upload },
   { to: "/records", label: "Traffic records", icon: ListChecks },
+  { to: "/check", label: "Check records", icon: ClipboardCheck },
   { to: "/analytics", label: "Analytics", icon: BarChart3 },
   { to: "/watchlist", label: "Watchlist", icon: ShieldAlert },
 ]

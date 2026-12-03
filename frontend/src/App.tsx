@@ -6,6 +6,7 @@ import { useAuth } from "@/auth"
 import { Login, Pending } from "@/pages/login"
 
 const Analytics = lazy(() => import("@/pages/analytics").then((m) => ({ default: m.Analytics })))
+const Check = lazy(() => import("@/pages/check").then((m) => ({ default: m.Check })))
 const Dashboard = lazy(() => import("@/pages/dashboard").then((m) => ({ default: m.Dashboard })))
 const Live = lazy(() => import("@/pages/live").then((m) => ({ default: m.Live })))
 const Models = lazy(() => import("@/pages/models").then((m) => ({ default: m.Models })))
@@ -28,6 +29,7 @@ export default function App() {
           <Route path="live" element={<Live />} />
           <Route path="uploads" element={<Uploads />} />
           <Route path="records" element={<Records />} />
+          <Route path="check" element={<Check />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="watchlist" element={<Watchlist />} />
           {user.is_admin && <Route path="models" element={<Models />} />}
