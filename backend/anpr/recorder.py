@@ -70,11 +70,16 @@ class Entry:
                 self.s.plate_box is not None)
 
 
-def _crop(frame, box, margin):
+def _bounds(frame, box, margin):
     h, w = frame.shape[:2]
     x1, y1, x2, y2 = (int(v) for v in box)
     mx, my = int(margin * (x2 - x1)), int(margin * (y2 - y1))
-    return frame[max(0, y1 - my):min(h, y2 + my), max(0, x1 - mx):min(w, x2 + mx)]
+    return max(0, x1 - mx), max(0, y1 - my), min(w, x2 + mx), min(h, y2 + my)
+
+
+def _crop(frame, box, margin):
+    x1, y1, x2, y2 = _bounds(frame, box, margin)
+    return frame[y1:y2, x1:x2]
 
 
 def _similar(a, b):
@@ -201,7 +206,8 @@ class Recorder:
         if old is not None:
             self._merge(old, new)
             return
-        new.id = self.sink.insert(self._row(new), *self._photos(new))
+        photos = self._photos(new)                 # first: it also finds the plate in the photo
+        new.id = self.sink.insert(self._row(new), *photos)
         self._recent.append(new)
 
     def _merge(self, old: Entry, new: Entry):
@@ -231,7 +237,14 @@ class Recorder:
     def _photos(self, e: Entry):
         s = e.s
         plate = jpeg(_crop(s.frame, s.plate_box, 0.15)) if s.plate_box is not None else None
-        vehicle = jpeg(_crop(s.frame, e.vehicle.box, 0.05) if e.vehicle.box else s.frame)
+        ox, oy, ex, ey = _bounds(s.frame, e.vehicle.box, 0.05) if e.vehicle.box else (0, 0, *s.frame.shape[1::-1])
+        vehicle = jpeg(s.frame[oy:ey, ox:ex])
+        e.plate_in_photo = None                    # plate box inside the vehicle photo (for detector training)
+        if s.plate_box is not None:
+            x1, y1, x2, y2 = (int(v) for v in s.plate_box)
+            box = [max(0, x1 - ox), max(0, y1 - oy), min(ex - ox, x2 - ox), min(ey - oy, y2 - oy)]
+            if box[2] > box[0] and box[3] > box[1]:
+                e.plate_in_photo = box
         s.frame = None             # photos are made; free the memory
         return plate, vehicle
 
@@ -241,4 +254,4 @@ class Recorder:
         return {"video_time": round(s.first_seen, 2), "source": s.source, "track_id": s.track_id,
                 "plate": s.plate, "confidence": round(s.conf * 100), "readings": s.readings,
                 "status": s.status, "direction": s.direction, "vehicle_type": v.type or s.vehicle_type,
-                "colour": v.colour, "make": v.make}
+                "colour": v.colour, "make": v.make, "plate_box": getattr(e, "plate_in_photo", None)}

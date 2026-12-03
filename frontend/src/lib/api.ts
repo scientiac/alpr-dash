@@ -7,7 +7,9 @@ export interface RecordRow {
   plate: string; confidence: number; readings: number; status: Status; direction: string; vehicle_type: string
   colour: string; make: string; profile: string; plate_image: string; vehicle_image: string
   watch: "allow" | "block" | null; watch_note: string | null; reviewed_by: string | null
+  reviewed_at: string | null; original: Partial<Record<string, string>> | null; plate_box: number[] | null
 }
+export interface Similar { score: number; count: number; last_seen: string; record: RecordRow }
 export interface Job {
   id: number; kind: "upload" | "camera"; name: string; size: number; camera_id: number | null; status: string
   progress: number; frames: number; fps: number | null; duration: number | null; error: string; output: string
@@ -17,7 +19,10 @@ export interface Job {
 }
 export interface Camera { id: number; name: string; url: string; enabled: boolean; profile: string | null; profile_id: number | null; job: Job | null }
 export interface Profile { id: number; name: string; description: string; plate_detector: string; ocr: string; vehicle_detector: string; attributes: string; is_default: boolean }
-export interface ModelInfo { slug: string; kind: string; adapter: string; name: string; description: string; language: string; licence: string; source: string; profiles: string[] }
+export interface ModelInfo {
+  slug: string; kind: string; adapter: string; name: string; description: string; language: string; licence: string
+  source: string; profiles: string[]; builtin: boolean; size?: number; uploaded?: string; uploaded_by?: string | null
+}
 export interface WatchEntry { id: number; plate: string; kind: "allow" | "block"; note: string; seen: number; last_seen: string | null }
 export interface Stats {
   total: number; unique_plates: number; status: Record<string, number>; types: Record<string, number>
@@ -65,6 +70,19 @@ export function upload<T>(path: string, form: FormData, onProgress: (p: number) 
     xhr.onerror = () => reject(new ApiError(0, "Network error"))
     xhr.send(form)
   })
+}
+
+/** Download a file from the API; errors are thrown with the server's message. */
+export async function download(path: string) {
+  const res = await fetch(`/api${path}`, { credentials: "same-origin" })
+  if (!res.ok) throw new ApiError(res.status, ((await res.json().catch(() => ({}))) as { detail?: string }).detail ?? res.statusText)
+  const name = /filename="?([^"]+)"?/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "download"
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement("a")
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 export const media = (name: string) => (name ? `/api/media/${name}` : "")

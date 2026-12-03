@@ -73,6 +73,9 @@ class Record(models.Model):
     readings = models.IntegerField(default=0)
     status = models.CharField(max_length=12, choices=STATUSES, db_index=True)
     reviewed_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    original = models.JSONField(null=True, blank=True)       # the models' values before the first correction
+    plate_box = models.JSONField(null=True, blank=True)      # plate [x1, y1, x2, y2] in vehicle_image pixels
     direction = models.CharField(max_length=3, blank=True)
     vehicle_type = models.CharField(max_length=20, blank=True, db_index=True)
     colour = models.CharField(max_length=20, blank=True)
@@ -108,3 +111,18 @@ class Setting(models.Model):
     @classmethod
     def put(cls, key, value):
         cls.objects.update_or_create(key=key, defaults={"value": value})
+
+
+class InstalledModel(models.Model):
+    """A model uploaded on the Models page. The package (zip) is kept in file
+    storage (local or S3) and unpacked into each machine's model cache when used."""
+    slug = models.SlugField(max_length=80, unique=True)
+    kind = models.CharField(max_length=30)
+    adapter = models.CharField(max_length=30)
+    name = models.CharField(max_length=200)
+    manifest = models.JSONField()
+    package = models.CharField(max_length=255)         # storage name of the zip
+    sha256 = models.CharField(max_length=64)
+    size = models.BigIntegerField(default=0)
+    uploaded_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL)
+    uploaded = models.DateTimeField(auto_now_add=True)

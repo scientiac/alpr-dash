@@ -11,7 +11,7 @@ x-backend: &backend
     CSRF_TRUSTED_ORIGINS: https://${DOMAIN:-localhost}
   volumes:
     - data:/data                 # media (photos, uploads, videos), live frames, static files
-    - ./models:/models           # model store: built-in manifests and installed models
+    - ./models:/models:ro        # built-in model manifests (uploaded models: database + file storage)
     - cache:/home/app/.cache     # downloaded model weights
   depends_on:
     db: {condition: service_healthy}

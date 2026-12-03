@@ -65,10 +65,10 @@ export function Models() {
           <Table><TableHeader><TableRow><TableHead>Model</TableHead><TableHead>Kind</TableHead><TableHead>Language</TableHead><TableHead>Licence</TableHead><TableHead>Used by</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>{models.data?.map((m) => (
               <TableRow key={m.slug}>
-                <TableCell><div className="font-medium">{m.name}</div><div className="text-muted-foreground text-xs">{m.slug} · {m.adapter} · {m.source}</div></TableCell>
+                <TableCell><div className="font-medium">{m.name}</div><div className="text-muted-foreground text-xs">{m.slug} · {m.adapter} · {m.builtin ? "built-in" : `uploaded${m.uploaded_by ? ` by ${m.uploaded_by}` : ""}`}</div></TableCell>
                 <TableCell>{KINDS.find(([k]) => k === m.kind)?.[1]}</TableCell><TableCell>{m.language || "–"}</TableCell>
                 <TableCell className="max-w-56 text-xs whitespace-normal">{m.licence}</TableCell><TableCell className="text-xs whitespace-normal">{m.profiles.join(", ") || "–"}</TableCell>
-                <TableCell className="text-right"><Button size="icon" variant="ghost" aria-label="Delete model" disabled={m.profiles.length > 0}
+                <TableCell className="text-right"><Button size="icon" variant="ghost" aria-label="Delete model" disabled={m.builtin || m.profiles.length > 0} title={m.builtin ? "Built-in models cannot be deleted" : m.profiles.length ? "Used by a profile" : undefined}
                   onClick={() => confirm(`Delete model ${m.slug}?`) && delModel.mutate(m.slug)}><Trash2 /></Button></TableCell>
               </TableRow>))}</TableBody></Table>
           <form onSubmit={install} className="grid gap-2 border-t pt-4 sm:grid-cols-[1fr_2fr_auto] sm:items-end">

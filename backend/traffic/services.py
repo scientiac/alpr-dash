@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from pathlib import Path
 from datetime import datetime, timedelta
 
 from django.conf import settings
@@ -15,9 +16,55 @@ from anpr import registry
 from anpr.recorder import Sink
 from anpr.text import key
 
-from .models import ModelProfile, Record, WatchEntry
+from .models import InstalledModel, ModelProfile, Record, WatchEntry
 
 log = logging.getLogger("traffic")
+
+
+# ---------- model store ----------
+# Built-in models are manifests in MODELS_DIR. Uploaded models are rows of
+# InstalledModel with their zip in file storage; every process unpacks them
+# into its own MODEL_CACHE_DIR (checked by SHA-256), so an API and workers on
+# different machines see the same models without a shared folder.
+
+def model_dirs():
+    return [settings.MODELS_DIR, settings.MODEL_CACHE_DIR]
+
+
+def sync_models():
+    """Unpack uploaded models missing or outdated in this machine's cache; drop removed ones."""
+    import fcntl
+    cache = Path(settings.MODEL_CACHE_DIR)
+    cache.mkdir(parents=True, exist_ok=True)
+    with open(cache / ".lock", "w") as lock:       # API and workers may share this folder
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        _sync(cache, {m.slug: m for m in InstalledModel.objects.all()})
+
+
+def _sync(cache, wanted):
+    import shutil
+    import tempfile
+    import zipfile
+    for d in cache.iterdir():
+        if d.is_dir() and d.name not in wanted:
+            shutil.rmtree(d, ignore_errors=True)
+            registry.forget(d.name)
+    for slug, m in wanted.items():
+        stamp = cache / slug / ".sha256"
+        if stamp.is_file() and stamp.read_text() == m.sha256:
+            continue
+        with tempfile.TemporaryDirectory(dir=cache) as tmp, default_storage.open(m.package) as fh:
+            zipfile.ZipFile(fh).extractall(tmp)
+            src = next(Path(tmp).rglob("model.yaml")).parent
+            shutil.rmtree(cache / slug, ignore_errors=True)
+            shutil.move(str(src), cache / slug)
+        stamp.write_text(m.sha256)
+        registry.forget(slug)
+
+
+def available_models():
+    sync_models()
+    return registry.scan(model_dirs())
 
 
 # ---------- model profiles ----------
@@ -38,7 +85,8 @@ def default_profile():
 
 
 def engine_for(profile):
-    return registry.engine(settings.MODELS_DIR, *profile.slugs())
+    sync_models()
+    return registry.engine(model_dirs(), *profile.slugs())
 
 
 # ---------- files ----------
@@ -122,6 +170,10 @@ def filtered(f):
         v = f.get(name)
         if v:
             qs = qs.filter(**{field: "" if v == "none" else v})
+    if f.get("reviewed") == "yes":
+        qs = qs.filter(reviewed_by__isnull=False)
+    elif f.get("reviewed") == "no":
+        qs = qs.filter(reviewed_by__isnull=True)
     if (d := _dt(f.get("since"))):
         qs = qs.filter(time__gte=d)
     if (d := _dt(f.get("until"), end=True)):

@@ -1,25 +1,35 @@
+import io
 import shutil
 import tempfile
+import zipfile
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
+import cv2
+import numpy as np
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 
 from accounts.models import User
 from anpr.text import clean, key
 
-from .models import Job, ModelProfile, Record
+from .models import InstalledModel, Job, ModelProfile, Record
+from .search import score
 
 MEDIA = tempfile.mkdtemp()
+CACHE = tempfile.mkdtemp()
 
 
-@override_settings(DEV_LOGIN=True, ADMIN_EMAILS={"admin@example.com"}, MEDIA_ROOT=MEDIA)
+@override_settings(DEV_LOGIN=True, ADMIN_EMAILS={"admin@example.com"}, MEDIA_ROOT=MEDIA, MODEL_CACHE_DIR=Path(CACHE))
 class ApiTests(TestCase):
     @classmethod
     def tearDownClass(cls):
         super().tearDownClass()
         shutil.rmtree(MEDIA, ignore_errors=True)
+        shutil.rmtree(CACHE, ignore_errors=True)
 
     def sign_in(self, email):
         self.client.get("/api/auth/config")
@@ -69,6 +79,73 @@ class ApiTests(TestCase):
         self.assertEqual(self.call("post", "/api/cameras", {"name": "t", "url": "testset://nepali"}).status_code, 400)
         self.assertEqual(self.call("patch", "/api/settings", {"allow_testset": True}).json(), {"allow_testset": True})
         self.assertEqual(self.call("post", "/api/cameras", {"name": "t", "url": "testset://nepali"}).status_code, 200)
+
+    def test_uploaded_models_live_in_db_and_storage(self):
+        self.sign_in("admin@example.com")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("ocr-x/model.yaml", "name: X\nkind: ocr\nadapter: fast_plate_ocr\n"
+                                           "files: {model: ocr.onnx, plate_config: plate_config.yaml}\n")
+            z.writestr("ocr-x/ocr.onnx", b"x")
+            z.writestr("ocr-x/plate_config.yaml", "alphabet: AB_\n")
+        with mock.patch("traffic.api.registry.load"):             # skip running the dummy model
+            r = self.client.post("/api/models", {"file": SimpleUploadedFile("m.zip", buf.getvalue()), "slug": "ocr-x"},
+                                 HTTP_X_CSRFTOKEN=self.token)
+        self.assertEqual(r.status_code, 200, r.content)
+        m = InstalledModel.objects.get(slug="ocr-x")
+        self.assertTrue(default_storage.exists(m.package))       # the package is in file storage
+        self.assertTrue((Path(CACHE) / "ocr-x" / "model.yaml").is_file())   # and unpacked for use
+        listed = {x["slug"]: x for x in self.client.get("/api/models").json()}
+        self.assertEqual(listed["ocr-x"]["source"], "uploaded")
+        shutil.rmtree(Path(CACHE) / "ocr-x")                    # another machine: unpacked again on demand
+        self.assertIn("ocr-x", {x["slug"] for x in self.client.get("/api/models").json()})
+        self.assertEqual(self.call("delete", "/api/models/ocr-x").status_code, 200)
+        self.assertFalse(default_storage.exists(m.package))
+        self.assertFalse((Path(CACHE) / "ocr-x").exists())
+        self.assertEqual(self.call("delete", "/api/models/plate-yolov9t-512").status_code, 400)   # built-in
+
+    def test_corrections_keep_the_original(self):
+        self.sign_in("admin@example.com")
+        rec = Record.objects.create(source="a.mp4", plate="KR1", status="review", vehicle_type="truck", colour="yellow")
+        body = {"plate": "KR 123", "vehicle_type": "Jeep", "colour": "White", "make": "Mahindra", "direction": "in"}
+        r = self.call("patch", f"/api/records/{rec.id}", body).json()
+        self.assertEqual((r["plate"], r["vehicle_type"], r["colour"], r["make"], r["direction"]),
+                         ("KR123", "jeep", "white", "Mahindra", "in"))
+        self.assertEqual(r["original"]["vehicle_type"], "truck")
+        self.assertIsNotNone(r["reviewed_at"])
+        self.call("patch", f"/api/records/{rec.id}", {"colour": "silver"})
+        self.assertEqual(Record.objects.get(id=rec.id).original["colour"], "yellow")   # first values kept
+        self.assertEqual(self.client.get("/api/records?reviewed=yes").json()["total"], 1)
+
+    def test_closest_plates(self):
+        self.sign_in("admin@example.com")
+        for p in ("KR992ES", "KR992ES", "KR439HA", "XY12345"):
+            Record.objects.create(source="a.mp4", plate=p, plate_key=key(p), status="recognized")
+        found = self.client.get("/api/records/similar?q=KR99ES").json()
+        self.assertEqual(found[0]["record"]["plate"], "KR992ES")
+        self.assertEqual(found[0]["count"], 2)
+        self.assertNotIn("XY12345", [f["record"]["plate"] for f in found])
+        self.assertGreater(score(key("KR992E5"), key("KR992ES")), 0.99)   # look-alike characters count as equal
+
+    def test_training_export(self):
+        self.sign_in("admin@example.com")
+        ok, car = cv2.imencode(".jpg", np.zeros((100, 200, 3), np.uint8))
+        ok, plate = cv2.imencode(".jpg", np.zeros((20, 60, 3), np.uint8))
+        vi = default_storage.save("vehicles/t.jpg", ContentFile(car.tobytes()))
+        pi = default_storage.save("plates/t.jpg", ContentFile(plate.tobytes()))
+        rec = Record.objects.create(source="a.mp4", plate="बा२४प३३२६", plate_key=key("बा२४प३३२६"), status="review",
+                                    vehicle_type="motorcycle", plate_image=pi, vehicle_image=vi, plate_box=[50, 40, 110, 60])
+        self.assertEqual(self.client.get("/api/records/export-training.zip").status_code, 404)   # nothing checked yet
+        self.call("patch", f"/api/records/{rec.id}", {"status": "recognized"})
+        r = self.client.get("/api/records/export-training.zip")
+        z = zipfile.ZipFile(io.BytesIO(b"".join(r.streaming_content)))
+        names = z.namelist()
+        csvs = z.read("ocr/train.csv").decode() + z.read("ocr/val.csv").decode()
+        self.assertIn("बा२४प३३२६", csvs)
+        label = next(n for n in names if n.startswith("detector/labels/"))
+        self.assertEqual(z.read(label).decode().split()[:3], ["0", "0.400000", "0.500000"])
+        self.assertIn("motorcycle", z.read("vehicles/labels.csv").decode())
+        self.assertIn("ocr/plate_config.yaml", names)
 
     def test_csrf_required(self):
         self.client = Client(enforce_csrf_checks=True)

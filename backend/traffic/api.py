@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import io
 import re
 import shutil
@@ -8,6 +9,7 @@ import zipfile
 from pathlib import Path
 
 from django.conf import settings
+from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Count, Max, OuterRef, Subquery
@@ -22,8 +24,8 @@ from anpr import registry, settings as engine_settings
 from anpr.sources import VideoError, probe
 from anpr.text import clean, key
 
-from . import services
-from .models import Camera, Job, ModelProfile, Record, Setting, WatchEntry
+from . import exports, search, services
+from .models import Camera, InstalledModel, Job, ModelProfile, Record, Setting, WatchEntry
 
 router = Router(auth=approved)
 
@@ -46,6 +48,7 @@ class Filters(Schema):
     profile: str = ""
     since: str = ""
     until: str = ""
+    reviewed: str = ""          # "yes": checked by a person, "no": not checked
     sort: str = "newest"
 
 
@@ -57,6 +60,7 @@ RECORD_FIELDS = ("id", "time", "video_time", "source", "job_id", "track_id", "pl
 def _record(r):
     d = {k: getattr(r, k, None) for k in RECORD_FIELDS}
     d["reviewed_by"] = r.reviewed_by.email if r.reviewed_by_id else None
+    d["reviewed_at"], d["original"], d["plate_box"] = r.reviewed_at, r.original, r.plate_box
     return d
 
 
@@ -84,6 +88,33 @@ def export_csv(request, f: Query[Filters]):
     return resp
 
 
+@router.get("/records/similar", tags=["records"])
+def similar_records(request, f: Query[Filters], limit: int = 10):
+    """Closest plates to the search `q` (when there is no exact match)."""
+    filters = f.dict()
+    q = filters.pop("q", "")
+    rows = search.similar(services.filtered(filters), q, limit=max(1, min(limit, 50)))
+    latest = {r.id: r for r in services.records().select_related("reviewed_by").filter(
+        id__in=[x["latest_id"] for x in rows])}
+    return [{"score": x["score"], "count": x["count"], "last_seen": x["last_seen"],
+             "record": _record(latest[x["latest_id"]])} for x in rows if x["latest_id"] in latest]
+
+
+@router.get("/records/export-training.zip", tags=["records"])
+def export_training(request, f: Query[Filters], include: str = "checked"):
+    """Training data (OCR, plate detector, vehicle labels) from the filtered records.
+    include=checked: only records a person checked (default); include=all: every record."""
+    filters = f.dict()
+    if include != "all":
+        filters["reviewed"] = "yes"
+    fh, n = exports.build_file(services.filtered(filters).select_related(None), filters)
+    if not n:
+        fh.close()
+        raise HttpError(404, "No records match: check some records first, or include all records")
+    return FileResponse(fh, as_attachment=True, filename=f"training-data-{timezone.now():%Y-%m-%d}.zip",
+                        content_type="application/zip")
+
+
 @router.get("/records/{rid}", tags=["records"])
 def get_record(request, rid: int):
     r = services.records().select_related("reviewed_by").filter(id=rid).first()
@@ -93,13 +124,23 @@ def get_record(request, rid: int):
 
 
 class Review(Schema):
+    """Corrections by a person. Every field is optional; send only what changes."""
     plate: str | None = None
     status: str | None = None
+    vehicle_type: str | None = None
+    colour: str | None = None
+    make: str | None = None
+    direction: str | None = None
+
+
+REVIEWED_FIELDS = ("plate", "status", "vehicle_type", "colour", "make", "direction")
 
 
 @router.patch("/records/{rid}", tags=["records"])
 def review_record(request, rid: int, data: Review):
     r = _get(Record, rid)
+    if r.original is None:                         # keep what the models said, for comparison
+        r.original = {f: getattr(r, f) for f in REVIEWED_FIELDS}
     if data.plate is not None:
         plate = clean(data.plate)
         if len(plate) > 16:
@@ -109,7 +150,18 @@ def review_record(request, rid: int, data: Review):
         if data.status not in dict(Record._meta.get_field("status").choices):
             raise HttpError(400, "Unknown status")
         r.status = data.status
-    r.reviewed_by = request.user
+    if data.direction is not None:
+        if data.direction not in ("", "in", "out"):
+            raise HttpError(400, "Direction must be in, out or empty")
+        r.direction = data.direction
+    for field, size in (("vehicle_type", 20), ("colour", 20), ("make", 40)):
+        value = getattr(data, field)
+        if value is not None:
+            value = " ".join(value.split())
+            if len(value) > size:
+                raise HttpError(400, f"{field.replace('_', ' ').capitalize()} is too long")
+            setattr(r, field, value.lower() if field != "make" else value)
+    r.reviewed_by, r.reviewed_at = request.user, timezone.now()
     r.save()
     return get_record(request, rid)
 
@@ -391,29 +443,39 @@ def list_models(request):
         for s in p.slugs():
             if s:
                 used.setdefault(s, []).append(p.name)
-    return [{**m.public(), "profiles": used.get(m.slug, [])} for m in registry.scan(settings.MODELS_DIR).values()]
+    uploaded = {m.slug: m for m in InstalledModel.objects.select_related("uploaded_by")}
+    out = []
+    for m in services.available_models().values():
+        row = {**m.public(), "profiles": used.get(m.slug, []), "builtin": m.slug not in uploaded}
+        if m.slug in uploaded:
+            u = uploaded[m.slug]
+            row.update(source="uploaded", size=u.size, uploaded=u.uploaded,
+                       uploaded_by=u.uploaded_by.email if u.uploaded_by_id else None)
+        out.append(row)
+    return out
 
 
 @router.post("/models", tags=["models"], auth=admin_only)
 def upload_model(request, file: File[UploadedFile], slug: Form[str]):
-    """Install a model package: a .zip with model.yaml and the files it names."""
+    """Install a model package: a .zip with model.yaml and the files it names.
+    The zip is kept in file storage and recorded in the database, so every
+    API and worker process can unpack the same model."""
     slug = re.sub(r"[^a-z0-9-]+", "-", slug.lower()).strip("-")
     if not slug:
         raise HttpError(400, "Give the model a name (letters, digits, dashes)")
-    dest = Path(settings.MODELS_DIR) / slug
-    if dest.exists():
+    if InstalledModel.objects.filter(slug=slug).exists() or (Path(settings.MODELS_DIR) / slug).exists():
         raise HttpError(409, "A model with this name exists; delete it first")
     with tempfile.TemporaryDirectory() as tmp:
+        data = file.read()
         try:
-            with zipfile.ZipFile(file.file) as z:
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
                 for n in z.namelist():
                     if n.startswith("/") or ".." in Path(n).parts:
                         raise HttpError(400, "Unsafe path in the zip")
                 z.extractall(tmp)
         except zipfile.BadZipFile:
             raise HttpError(400, "Not a zip file")
-        root = Path(tmp)
-        found = list(root.rglob("model.yaml"))
+        found = list(Path(tmp).rglob("model.yaml"))
         if len(found) != 1:
             raise HttpError(400, "The zip must contain exactly one model.yaml")
         try:
@@ -421,19 +483,26 @@ def upload_model(request, file: File[UploadedFile], slug: Form[str]):
             registry.load(info)                     # proves the files actually load
         except Exception as e:
             raise HttpError(400, f"Model check failed: {e}")
-        shutil.copytree(found[0].parent, dest)
-    return registry.read(dest).public()
+    digest = hashlib.sha256(data).hexdigest()
+    stored = default_storage.save(f"models/{slug}-{digest[:12]}.zip", ContentFile(data))
+    InstalledModel.objects.create(slug=slug, kind=info.kind, adapter=info.adapter, name=info.name,
+                                  manifest=info.manifest, package=stored, sha256=digest, size=len(data),
+                                  uploaded_by=request.user)
+    return services.available_models()[slug].public()
 
 
 @router.delete("/models/{slug}", tags=["models"], auth=admin_only)
 def delete_model(request, slug: str):
-    models = registry.scan(settings.MODELS_DIR)
-    if slug not in models:
+    m = InstalledModel.objects.filter(slug=slug).first()
+    if not m:
+        if slug in services.available_models():
+            raise HttpError(400, "Built-in models cannot be deleted")
         raise HttpError(404, "Model not found")
     if any(slug in p.slugs() for p in ModelProfile.objects.all()):
         raise HttpError(409, "The model is used by a profile")
-    shutil.rmtree(models[slug].path)
-    registry.forget(slug)
+    services.delete_files(m.package)
+    m.delete()
+    services.sync_models()                          # removes it from this machine's cache
     return {"ok": True}
 
 
@@ -458,7 +527,7 @@ def list_profiles(request):
 
 
 def _save_profile(p, data):
-    models = registry.scan(settings.MODELS_DIR)
+    models = services.available_models()
     for field, kind in (("plate_detector", "plate_detector"), ("ocr", "ocr"),
                         ("vehicle_detector", "vehicle_detector"), ("attributes", "vehicle_attributes")):
         slug = getattr(data, field)

@@ -15,7 +15,8 @@ CSRF_TRUSTED_ORIGINS = [o for o in env("CSRF_TRUSTED_ORIGINS", "http://localhost
 
 # ---------- app settings ----------
 DATA_DIR = Path(env("DATA_DIR", ROOT / "data"))
-MODELS_DIR = Path(env("MODELS_DIR", ROOT / "models"))      # model store (shared with the worker)
+MODELS_DIR = Path(env("MODELS_DIR", ROOT / "models"))      # built-in model manifests (read-only)
+MODEL_CACHE_DIR = Path(env("MODEL_CACHE_DIR", DATA_DIR / "model-cache"))  # uploaded models, unpacked per machine
 TESTSET_DIR = Path(env("TESTSET_DIR", ROOT / "testset"))
 LIVE_DIR = Path(env("LIVE_DIR", DATA_DIR / "live"))        # latest live frame per job (shared)
 GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", "")

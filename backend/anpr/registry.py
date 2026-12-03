@@ -74,16 +74,18 @@ def read(folder) -> ModelInfo:
     return ModelInfo(folder.name, kind, adapter, m.get("name", folder.name), folder, m)
 
 
-def scan(models_dir):
-    """All valid models under the folder, by slug."""
+def scan(models_dirs):
+    """All valid models in one folder or a list of folders, by slug (later folders win)."""
+    dirs = [models_dirs] if isinstance(models_dirs, (str, Path)) else list(models_dirs)
     out = {}
-    for d in sorted(Path(models_dir).iterdir()) if Path(models_dir).is_dir() else []:
-        if d.is_dir() and (d / "model.yaml").is_file():
-            try:
-                info = read(d)
-                out[info.slug] = info
-            except ValueError:
-                pass
+    for base in map(Path, dirs):
+        for d in sorted(base.iterdir()) if base.is_dir() else []:
+            if d.is_dir() and (d / "model.yaml").is_file():
+                try:
+                    info = read(d)
+                    out[info.slug] = info
+                except ValueError:
+                    pass
     return out
 
 

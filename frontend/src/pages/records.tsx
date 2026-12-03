@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { Download, Search, X } from "lucide-react"
+import { ChevronDown, Download, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -10,7 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Empty, PageHeader, StatusBadge, TypeLabel, WatchBadge } from "@/components/common"
 import { RecordDialog } from "@/components/record-dialog"
 import { Help, WithHelp } from "@/components/help"
-import { api, media, qs, type RecordRow } from "@/lib/api"
+import { api, download, media, qs, type RecordRow, type Similar } from "@/lib/api"
+import { toast } from "sonner"
 import { cap, dateTime, num, TYPES, videoTime } from "@/lib/format"
 
 const PAGE = 50
@@ -18,7 +20,7 @@ const ALL = "__all"
 
 export function Records() {
   const [params, setParams] = useSearchParams()
-  const f = Object.fromEntries(["q", "type", "status", "source", "job", "since", "until", "sort", "watch"].map((k) => [k, params.get(k) ?? ""]))
+  const f = Object.fromEntries(["q", "type", "status", "source", "job", "since", "until", "sort", "watch", "reviewed"].map((k) => [k, params.get(k) ?? ""]))
   const page = Number(params.get("page") ?? 0)
   const [q, setQ] = useState(f.q)
   const set = (k: string, v: string) => setParams((p) => { if (v && v !== ALL) p.set(k, v); else p.delete(k); p.delete("page"); return p }, { replace: true })
@@ -26,13 +28,26 @@ export function Records() {
   const sources = useQuery({ queryKey: ["sources"], queryFn: () => api<string[]>("/sources") })
   const data = useQuery({ queryKey: ["records", f, page], placeholderData: keepPreviousData, refetchInterval: 5000,
     queryFn: () => api<{ total: number; records: RecordRow[] }>(`/records?${qs({ ...f, limit: PAGE, offset: page * PAGE })}`) })
+  const similar = useQuery({ queryKey: ["similar", f], enabled: f.q.trim().length >= 2,
+    queryFn: () => api<Similar[]>(`/records/similar?${qs(f)}`) })
+  const norm = (t: string) => t.replace(/[^\p{L}\p{N}\p{M}]/gu, "").toUpperCase()
+  const exact = data.data?.records.some((r) => r.plate && norm(r.plate) === norm(f.q)) ?? false
   const open = params.get("open")
   const total = data.data?.total ?? 0
   return (
     <>
       <PageHeader title="Traffic records" description="Every vehicle recorded, with its evidence photos" help="records">
         <Help id="records.export" />
-        <Button asChild variant="outline"><a href={`/api/records/export.csv?${qs(f)}`}><Download />Export CSV</a></Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="outline"><Download />Export<ChevronDown /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuItem asChild><a href={`/api/records/export.csv?${qs(f)}`}>Records as CSV</a></DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-muted-foreground flex items-center gap-1.5 text-xs font-normal">Training data (zip)<Help id="records.training" /></DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => download(`/records/export-training.zip?${qs(f)}`).catch((e) => toast.error(e.message))}>From checked records</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => download(`/records/export-training.zip?${qs({ ...f, include: "all" })}`).catch((e) => toast.error(e.message))}>From all matching records</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </PageHeader>
       <Card className="sticky top-14 z-10 py-3"><CardContent className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64"><Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
@@ -47,6 +62,9 @@ export function Records() {
         <Input type="datetime-local" className="w-auto" aria-label="To" value={f.until} onChange={(e) => set("until", e.target.value)} />
         <Select value={f.sort || "newest"} onValueChange={(v) => set("sort", v === "newest" ? "" : v)}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="newest">Newest first</SelectItem><SelectItem value="oldest">Oldest first</SelectItem></SelectContent></Select>
+        <Select value={f.reviewed || ALL} onValueChange={(v) => set("reviewed", v)}><SelectTrigger className="w-40" aria-label="Checked by a person"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value={ALL}>Checked or not</SelectItem><SelectItem value="yes">Checked</SelectItem><SelectItem value="no">Not checked</SelectItem></SelectContent></Select>
+        <Help id="records.checked" />
         {f.job && <Button variant="secondary" size="sm" onClick={() => set("job", "")}>Job #{f.job}<X /></Button>}
         <Button variant="ghost" onClick={() => { setQ(""); setParams({}) }}>Clear</Button>
       </CardContent></Card>
@@ -77,6 +95,24 @@ export function Records() {
           </div>
         </div>
       </CardContent></Card>
+      {f.q.trim().length >= 2 && !exact && !!similar.data?.length && (
+        <Card>
+          <CardContent className="grid gap-3">
+            <div className="flex items-center gap-1.5 font-medium">No exact match for “{f.q}”. Closest plates<Help id="records.similar" /></div>
+            <Table><TableHeader><TableRow><TableHead>Number plate</TableHead><TableHead className="text-right">Likeness</TableHead>
+              <TableHead className="text-right">Seen</TableHead><TableHead>Last seen</TableHead><TableHead>Vehicle</TableHead><TableHead>Plate image</TableHead><TableHead /></TableRow></TableHeader>
+              <TableBody>{similar.data.map((s) => (
+                <TableRow key={s.record.id} className="cursor-pointer" onClick={() => set("open", String(s.record.id))}>
+                  <TableCell className="font-mono font-semibold tracking-wider">{s.record.plate}</TableCell>
+                  <TableCell className="text-right tabular-nums">{Math.round(s.score * 100)}%</TableCell>
+                  <TableCell className="text-right tabular-nums">{num(s.count)}×</TableCell>
+                  <TableCell className="tabular-nums">{dateTime(s.last_seen)}</TableCell>
+                  <TableCell><TypeLabel type={s.record.vehicle_type} /><span className="text-muted-foreground text-xs"> {[cap(s.record.colour), s.record.make].filter(Boolean).join(" · ")}</span></TableCell>
+                  <TableCell>{s.record.plate_image ? <img src={media(s.record.plate_image)} alt="" loading="lazy" className="bg-muted h-8 max-w-28 rounded object-contain" /> : "–"}</TableCell>
+                  <TableCell className="text-right"><Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setQ(s.record.plate); set("q", s.record.plate) }}>All records</Button></TableCell>
+                </TableRow>))}</TableBody></Table>
+          </CardContent>
+        </Card>)}
       <RecordDialog id={open ? Number(open) : null} onClose={() => set("open", "")} />
     </>
   )

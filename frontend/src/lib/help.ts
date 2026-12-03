@@ -33,7 +33,10 @@ export const HELP = {
   "records.confidence": { title: "Confidence", text: "How sure the reader was about the plate, averaged over all its readings." },
   "records.status": { title: "Status", text: "Recognized: read reliably. Requires review: read but uncertain, please check. Unrecognized: no readable plate." },
   "records.export": { title: "Export CSV", text: "Downloads the records that match the current filters, for spreadsheets or reports." },
-  "record.review": { title: "Review", text: "If the plate in the photo differs from the reading, type the correct plate and set the status. Your name is saved with the change." },
+  "record.review": { title: "Correct a record", text: "The models can be wrong. Compare with the photos and fix any field: plate, status, type, colour, make or direction. Your name is saved, the models' first values are kept, and checked records can be exported to retrain the models." },
+  "records.checked": { title: "Checked", text: "Records a person has looked at and corrected or confirmed. Only these are used for training data by default." },
+  "records.training": { title: "Training data", text: "A zip with plate crops and text (OCR), vehicle photos with plate boxes (detector) and vehicle labels, from the filtered records. Use it with the training notebook to improve the models." },
+  "records.similar": { title: "Closest matches", text: "No plate matches your search exactly, so these are the most similar plates seen. Readings can be off by a character or two, so the car you are looking for may be among them." },
   "record.lists": { title: "Watchlist", text: "Blacklisted plates raise an alert whenever they are recorded again; whitelisted plates are marked as known." },
 
   // ---------- analytics ----------
