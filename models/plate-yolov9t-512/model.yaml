@@ -1,0 +1,10 @@
+name: Plate detector, YOLOv9-t 512
+kind: plate_detector
+adapter: yolo_v9            # end-to-end ONNX (boxes after NMS), open-image-models format
+hub: yolo-v9-t-512-license-plate-end2end
+# files: {model: plate_detector.onnx}   # use instead of hub for your own model
+labels: [license_plate]
+conf: 0.4
+language: any
+licence: MIT (open-image-models); YOLOv9 design is GPL-3.0
+description: Finds plates of any country. Trained by open-image-models.

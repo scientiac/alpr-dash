@@ -6,7 +6,7 @@ from pathlib import Path
 
 import cv2
 
-from . import config
+from . import settings as config
 
 
 class VideoError(Exception):
@@ -45,8 +45,8 @@ def probe(path):
         cap.release()
 
 
-def testset():
-    folder = config.TESTSET_DIR
+def testset(folder):
+    folder = Path(folder)
     videos = sorted(p for p in folder.iterdir() if p.suffix.lower() in config.VIDEO_EXTS) \
         if folder.is_dir() else []
     if not videos:

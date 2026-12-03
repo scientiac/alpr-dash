@@ -18,7 +18,7 @@ from collections import Counter
 
 import numpy as np
 
-from . import config
+from . import settings as config
 
 # ---------- Kalman filter on (centre x, centre y, aspect ratio, height) ----------
 _F = np.eye(8)

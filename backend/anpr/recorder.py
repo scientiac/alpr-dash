@@ -23,11 +23,12 @@ import queue
 import threading
 from dataclasses import dataclass, field
 
+import cv2
 import numpy as np
 
-from . import config
-from .db import CONFUSED, now
-from .vehicles import Vehicle
+from . import settings as config
+from .adapters.vehicles import Vehicle
+from .text import key
 
 RANK = {"recognized": 2, "review": 1, "unrecognized": 0}
 
@@ -79,7 +80,7 @@ def _crop(frame, box, margin):
 def _similar(a, b):
     """Share of the shorter plate found, in order, in the other one,
     counting easily confused characters as equal."""
-    a, b = a.translate(CONFUSED), b.translate(CONFUSED)
+    a, b = key(a), key(b)
     # Longest common subsequence, by dynamic programming
     prev = [0] * (len(b) + 1)
     for x in a:
@@ -140,88 +141,76 @@ def same_vehicle(a: Entry, b: Entry):
     return _carries(a, b) or _carries(b, a)
 
 
+def jpeg(img, quality=90):
+    ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, quality])
+    return buf.tobytes() if ok else None
+
+
+class Sink:
+    """Where records go. The app implements it (database + file storage)."""
+
+    def insert(self, row: dict, plate_jpg: bytes | None, vehicle_jpg: bytes) -> int: ...
+
+    def update(self, rid: int, row: dict, plate_jpg=None, vehicle_jpg=None) -> None:
+        """Change a record; photos given replace the old ones."""
+
+
 class Recorder:
-    def __init__(self, db, describer, detector):
-        self.db = db
-        self.describer = describer
-        self.detector = detector
+    """One per processing run. Stores what the run finds, in a background thread."""
+
+    def __init__(self, sink: Sink, engine):
+        self.sink, self.engine = sink, engine
         self._queue = queue.Queue()
-        self._pending = {}                  # job id -> sightings not yet stored
-        self._cond = threading.Condition()
         self._recent: list[Entry] = []
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
     def add(self, sighting: Sighting):
-        with self._cond:
-            self._pending[sighting.job_id] = self._pending.get(sighting.job_id, 0) + 1
         self._queue.put(sighting)
 
-    def wait(self, job_id=None):
-        """Block until the sightings of a job (or all of them) are stored."""
-        with self._cond:
-            self._cond.wait_for(lambda: (self._pending.get(job_id, 0) == 0) if job_id is not None
-                                else not any(self._pending.values()))
-
     def close(self):
-        """Finish the queued work, then stop."""
+        """Store everything queued, then stop."""
         if self._thread.is_alive():
             self._queue.put(None)
             self._thread.join()
 
     def _run(self):
-        while True:
-            s = self._queue.get()
+        while (s := self._queue.get()) is not None:
             try:
-                if s is None:
-                    return
                 self._record(s)
-            except Exception as e:      # one bad record must not stop the logging
+            except Exception as e:      # one bad record must not stop the others
                 print(f"Could not record {s.plate or 'vehicle'}: {e}")
-            finally:
-                if s is not None:
-                    with self._cond:
-                        self._pending[s.job_id] -= 1
-                        self._cond.notify_all()
 
     def _describe(self, s: Sighting):
         box, kind = s.vehicle_box, s.vehicle_type
         if box is None and s.plate_box is not None:
-            box, kind = self.detector.find(s.frame, s.plate_box)
+            box, kind = self.engine.vehicles.find(s.frame, s.plate_box)
         if box is None:
             return Vehicle()
-        if self.describer is None:          # colour and make switched off
+        if self.engine.attributes is None:
             return Vehicle(tuple(box), kind)
-        return self.describer.describe(s.frame, box, kind)
+        return self.engine.attributes.describe(s.frame, box, kind)
 
     def _record(self, s: Sighting):
         v = self._describe(s)
         new = Entry(0, s, v, (None, None), [(s.frame_idx, v.box)] if v.box else [])
-
-        # Forget entries that are too old to match anything new
         self._recent = [e for e in self._recent[-80:]
-                        if e.s.run != s.run or e.s.last_seen >= s.first_seen - 3 * config.COOLDOWN_S
+                        if e.s.last_seen >= s.first_seen - 3 * config.COOLDOWN_S
                         or (e.s.track_id is not None and e.s.track_id == s.track_id)]
-
         old = next((e for e in reversed(self._recent) if same_vehicle(e, new)), None)
         if old is not None:
             self._merge(old, new)
             return
-
-        new.images = self._save_images(new)
-        new.id = self.db.insert({**self._row(new), "time": now()})
+        new.id = self.sink.insert(self._row(new), *self._photos(new))
         self._recent.append(new)
-        self._print("", new)
 
     def _merge(self, old: Entry, new: Entry):
         """Keep the better of two records of one vehicle."""
-        first = min(old.s.first_seen, new.s.first_seen)
-        last = max(old.s.last_seen, new.s.last_seen)
-        history = {**old.s.history, **new.s.history}
-        views = old.views + new.views
+        first, last = min(old.s.first_seen, new.s.first_seen), max(old.s.last_seen, new.s.last_seen)
+        history, views = {**old.s.history, **new.s.history}, old.views + new.views
+        photos = (None, None)
         if new.rank() > old.rank():
-            self.db.delete_images(*old.images)
-            new.images = self._save_images(new)
+            photos = self._photos(new)
             new.id = old.id
             self._recent[self._recent.index(old)] = new
             kept, dropped = new, old
@@ -234,49 +223,22 @@ class Recorder:
         kept.s.track_id = kept.s.track_id if kept.s.track_id is not None else dropped.s.track_id
         if kept.vehicle.type is None:
             kept.vehicle = dropped.vehicle
-        elif kept.vehicle.type == dropped.vehicle.type:     # fill in what one photo missed
+        elif kept.vehicle.type == dropped.vehicle.type:
             kept.vehicle.make = kept.vehicle.make or dropped.vehicle.make
-        self.db.update(kept.id, self._row(kept))
-        if kept is new:
-            self._print("updated ", kept)
+        dropped.s.frame = None
+        self.sink.update(kept.id, self._row(kept), *photos)
 
-    def _save_images(self, e: Entry):
+    def _photos(self, e: Entry):
         s = e.s
-        day = now()[:10]
-        name = f"{s.job_id or 0}_{s.plate or 'unread'}"
-        plate = (self.db.save_image(_crop(s.frame, s.plate_box, 0.15), day, name + "_plate")
-                 if s.plate_box is not None else None)
-        vehicle = _crop(s.frame, e.vehicle.box, 0.05) if e.vehicle.box else s.frame
-        paths = (plate, self.db.save_image(vehicle, day, name + "_vehicle"))
-        s.frame = None             # photos are on disk; free the memory
-        return paths
+        plate = jpeg(_crop(s.frame, s.plate_box, 0.15)) if s.plate_box is not None else None
+        vehicle = jpeg(_crop(s.frame, e.vehicle.box, 0.05) if e.vehicle.box else s.frame)
+        s.frame = None             # photos are made; free the memory
+        return plate, vehicle
 
     @staticmethod
     def _row(e: Entry):
         s, v = e.s, e.vehicle
-        return {
-            "video_time": round(s.first_seen, 2),
-            "source": s.source,
-            "job_id": s.job_id,
-            "track_id": s.track_id,
-            "plate": s.plate,
-            "confidence": round(s.conf * 100),
-            "readings": s.readings,
-            "status": s.status,
-            "direction": s.direction,
-            "vehicle_type": v.type or s.vehicle_type,
-            "colour": v.colour,
-            "make": v.make,
-            "plate_image": e.images[0],
-            "vehicle_image": e.images[1],
-        }
-
-    def _print(self, prefix, e: Entry):
-        r = self._row(e)
-        looks = " ".join(x for x in (r["colour"], r["make"], r["vehicle_type"]) if x) or "vehicle ?"
-        m, sec = divmod(r["video_time"], 60)
-        print(f"{prefix}[{int(m):02d}:{sec:04.1f}] {r['source']}: {r['plate'] or '(unreadable)'}  "
-              f"{r['status']}, conf {r['confidence']}%, {looks}, track #{r['track_id'] or '-'}, "
-              f"{r['direction'] or 'direction ?'}")
-        if r["plate"] and self.db.watch(r["plate"]) == "block":
-            print(f"  ALERT: {r['plate']} is on the blacklist")
+        return {"video_time": round(s.first_seen, 2), "source": s.source, "track_id": s.track_id,
+                "plate": s.plate, "confidence": round(s.conf * 100), "readings": s.readings,
+                "status": s.status, "direction": s.direction, "vehicle_type": v.type or s.vehicle_type,
+                "colour": v.colour, "make": v.make}

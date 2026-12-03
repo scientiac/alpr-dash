@@ -1,0 +1,19 @@
+name: Colour, make and van (MobileCLIP-B LT, zero-shot)
+kind: vehicle_attributes
+adapter: clip_zero_shot
+hub: Xenova/mobileclip_blt
+hub_files: {vision: onnx/vision_model_int8.onnx, text: onnx/text_model_int8.onnx, tokenizer: tokenizer.json}
+image_size: 224
+make_min_conf: 0.5
+van_min_conf: 0.7
+colours: [white, black, silver, grey, red, blue, green, yellow, orange, brown, beige]
+makes:
+  car: [Alfa Romeo, Audi, BMW, BYD, Chevrolet, Citroen, Dacia, Daewoo, Fiat, Ford, Honda, Hyundai,
+        Jaguar, Jeep, Kia, Lada, Land Rover, Lexus, Mahindra, Maruti Suzuki, Mazda, Mercedes-Benz, MG,
+        Mini, Mitsubishi, Nissan, Opel, Peugeot, Porsche, Renault, Rover, Saab, Seat, Skoda, Smart,
+        Subaru, Suzuki, Tata, Tesla, Toyota, Volkswagen, Volvo]
+  bus: [Ashok Leyland, DAF, Eicher, Iveco, MAN, Mercedes-Benz, Scania, Solaris, Tata, Volvo]
+  truck: [Ashok Leyland, DAF, Eicher, Iveco, MAN, Mercedes-Benz, Scania, Tata, Volvo]
+  motorcycle: [Bajaj, BMW, Ducati, Harley-Davidson, Hero, Honda, Kawasaki, KTM, Royal Enfield, Suzuki, TVS, Yamaha]
+licence: Apple research licence - non-commercial research only
+description: Optional. Names colour and make; leave out of a profile for commercial use.

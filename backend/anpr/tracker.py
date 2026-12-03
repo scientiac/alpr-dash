@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import config
+from . import settings as config
 
 
 def vote(reads):
@@ -86,6 +86,7 @@ class Track:
     best: tuple | None = None     # (score, frame copy, box, frame index) of the clearest reading
     largest: tuple | None = None  # (area, frame copy, box, frame index), for unreadable plates
     vehicles: Counter = field(default_factory=Counter)   # vehicle track id -> frames together
+    lens: tuple = (4, 10)        # plausible plate length, from the OCR model
 
     def see(self, frame_idx, when, box):
         self.box, self.last_frame, self.last_seen = box, frame_idx, when
@@ -132,7 +133,7 @@ class Track:
         text, conf, n = self.result()
         return (self.hits >= config.MIN_HITS
                 and n >= config.MIN_READS
-                and config.MIN_LEN <= len(text) <= config.MAX_LEN
+                and self.lens[0] <= len(text) <= self.lens[1]
                 and agreement(self.reads, text) >= config.MIN_AGREE)
 
     def status(self):
@@ -149,7 +150,8 @@ class Track:
 
 
 class Tracker:
-    def __init__(self):
+    def __init__(self, lens=(4, 10)):
+        self.lens = lens
         self.tracks: list[Track] = []
         self._next_id = 1
 
@@ -183,7 +185,7 @@ class Tracker:
 
         for bi, b in enumerate(boxes):
             if bi not in used_boxes:
-                t = Track(self._next_id, b, when, frame_idx)
+                t = Track(self._next_id, b, when, frame_idx, lens=self.lens)
                 t.see(frame_idx, when, b)
                 self._next_id += 1
                 self.tracks.append(t)

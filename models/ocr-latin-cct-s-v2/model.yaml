@@ -1,0 +1,12 @@
+name: Plate OCR, Latin (CCT-S v2 global)
+kind: ocr
+adapter: fast_plate_ocr
+hub: cct-s-v2-global-model
+# files: {model: ocr.onnx, plate_config: plate_config.yaml}   # your own model
+language: latin
+plate:
+  min_len: 4                # plausible plate length after reading
+  max_len: 10
+  confusable: {O: "0", I: "1", Z: "2", S: "5", B: "8"}   # treated as equal when matching
+licence: MIT (fast-plate-ocr)
+description: Reads Latin-alphabet plates from about 65 countries.

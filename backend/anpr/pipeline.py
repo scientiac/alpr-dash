@@ -14,11 +14,10 @@ import itertools
 import queue
 import threading
 import time
-from dataclasses import dataclass
 
 import cv2
 
-from . import config
+from . import settings as config
 from .bytetrack import ByteTracker
 from .recorder import Sighting
 from .sources import LatestFrame, VideoError, display_name, is_stream, open_capture
@@ -27,35 +26,6 @@ from .tracker import Tracker, direction
 GREEN, GREY, BLUE = (80, 200, 60), (170, 170, 170), (237, 140, 51)
 _runs = itertools.count(1)
 cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)   # hide FFmpeg codec notices
-
-
-@dataclass
-class Models:
-    recognizer: object      # plate detector + OCR
-    vehicles: object        # vehicle detector
-    describer: object       # colour, make, van
-
-
-class Feed:
-    """The live view of one running job, shared with the web server."""
-
-    def __init__(self):
-        self.cond = threading.Condition()
-        self.jpeg = None
-        self.frame_no = 0
-        self.info = {"source": "", "fps": 0.0, "active": [], "vehicles": 0, "done": False}
-
-    def publish(self, jpeg, **info):
-        with self.cond:
-            self.jpeg = jpeg
-            self.frame_no += 1
-            self.info.update(info)
-            self.cond.notify_all()
-
-    def finish(self):
-        with self.cond:
-            self.info["done"] = True
-            self.cond.notify_all()
 
 
 class AnnotatedWriter:
@@ -167,12 +137,12 @@ class Run:
                 track_id=v.id, vehicle_box=box, vehicle_type=v.label, vehicle_history=v.history))
 
 
-def process(src, models, recorder, *, name=None, job_id=None, feed=None, realtime=False,
+def process(src, engine, recorder, *, name=None, job_id=None, live=None, realtime=False,
             stop=None, progress=None, output=None):
     """Run the whole pipeline on one video file, stream or camera.
 
     name: shown in the records (default: the file name);
-    feed: Feed for the live view; stop: threading.Event to cancel;
+    live(jpeg, info): called with each annotated frame for a live view; stop: threading.Event to cancel;
     progress(fraction, frames, fps): called about twice a second;
     output: path of the annotated video to write (None = do not write).
     Returns a summary dict. Raises VideoError if the input cannot be read."""
@@ -185,7 +155,7 @@ def process(src, models, recorder, *, name=None, job_id=None, feed=None, realtim
     writer = AnnotatedWriter(output, video_fps) if output else None
     print(f"Processing {name}")
 
-    plates, vehicles = Tracker(), ByteTracker()
+    plates, vehicles = Tracker((engine.ocr.min_len, engine.ocr.max_len)), ByteTracker()
     every = config.VEHICLE_EVERY_LIVE if stream else config.VEHICLE_EVERY
     run = Run(recorder, name, job_id)
     t0 = time.perf_counter()
@@ -208,14 +178,14 @@ def process(src, models, recorder, *, name=None, job_id=None, feed=None, realtim
             vehicles.predict()
             if not behind:
                 if frame_idx % every == 0:
-                    ended = vehicles.update(models.vehicles.detect(frame), frame_idx, when)
+                    ended = vehicles.update(engine.vehicles.detect(frame), frame_idx, when)
                     for v in vehicles.tracks:
                         run.all_vehicles[v.id] = v
                         if v.confirmed and v.last_frame == frame_idx:
                             v.keep_photo(frame, frame_idx)
                     run.vehicles_ended(ended, shape)
 
-                matched, finished = plates.update(frame_idx, when, models.recognizer.detect(frame))
+                matched, finished = plates.update(frame_idx, when, engine.plates.detect(frame))
                 for t, box in matched:
                     owner = vehicles.owner(box)
                     if owner is not None:
@@ -223,9 +193,9 @@ def process(src, models, recorder, *, name=None, job_id=None, feed=None, realtim
                         owner.plates.add(t.id)
                     if t.needs_ocr(frame_idx):
                         t.last_ocr = frame_idx
-                        r = models.recognizer.read(frame, box)
+                        r = engine.ocr.read(frame, box)
                         if (r and r[1] >= config.MIN_CONF
-                                and config.MIN_LEN <= len(r[0]) <= config.MAX_LEN):
+                                and engine.ocr.min_len <= len(r[0]) <= engine.ocr.max_len):
                             t.add_read(*r, frame, box)
                     t.keep_photo(frame, frame_idx)
                 run.plates_ended(finished)
@@ -235,19 +205,19 @@ def process(src, models, recorder, *, name=None, job_id=None, feed=None, realtim
             fps, last = 1 / max(frame_time, 1e-6), now
             frame_idx += 1
 
-            if writer is not None or feed is not None:
+            if writer is not None or live is not None:
                 draw(frame, plates, vehicles, frame_idx - 1)
             if writer is not None:
                 writer.write(frame)
-            if feed is not None:
+            if live is not None:
                 jpeg = encode(frame)
                 if jpeg:
                     active = [{"id": t.id, "plate": t.result()[0], "reads": len(t.reads)}
                               for t in plates.tracks if frame_idx - 1 - t.last_frame <= 3]
-                    live = sum(1 for v in vehicles.tracks
-                               if v.confirmed and frame_idx - 1 - v.last_frame <= 2 * config.VEHICLE_EVERY)
-                    feed.publish(jpeg, source=name, fps=fps, active=active, vehicles=live,
-                                 progress=frame_idx / total if total else None)
+                    in_view = sum(1 for v in vehicles.tracks
+                                  if v.confirmed and frame_idx - 1 - v.last_frame <= 2 * config.VEHICLE_EVERY)
+                    live(jpeg, dict(source=name, fps=round(fps, 1), active=active, vehicles=in_view,
+                                    progress=frame_idx / total if total else None))
             if progress and now - last_report > 0.5:
                 last_report = now
                 progress(min(frame_idx / total, 1.0) if total else 0.0, frame_idx,
@@ -267,8 +237,6 @@ def process(src, models, recorder, *, name=None, job_id=None, feed=None, realtim
             reader.stop()
         cap.release()
         wrote = writer.close() if writer else False
-        if feed is not None:
-            feed.finish()
 
     if frame_idx == 0:
         raise VideoError("No frames could be decoded (the file may be corrupted)")

@@ -1,0 +1,7 @@
+name: Vehicle detector, RF-DETR nano (COCO)
+kind: vehicle_detector
+adapter: rf_detr
+hub: rf-detr-nano-384-coco
+classes: {car: car, motorcycle: motorcycle, bus: bus, truck: truck}   # model label -> vehicle type
+licence: Apache-2.0
+description: Finds cars, motorcycles, buses and trucks.
