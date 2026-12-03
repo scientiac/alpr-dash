@@ -1,0 +1,28 @@
+{$DOMAIN:localhost} {
+	encode zstd gzip
+	request_body /api/uploads {
+		max_size {$MAX_UPLOAD_MB:2048}MB
+	}
+	handle /api/* {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+	handle /django-admin/* {
+		reverse_proxy api:8000
+	}
+	handle_path /django-static/* {
+		root * /static-src/static
+		file_server
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
