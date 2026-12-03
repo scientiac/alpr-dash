@@ -33,6 +33,10 @@ class MemorySink(Sink):
 def evaluate(engine, truth_csv, videos_dir, limit=None, log=print):
     """limit: only the first N videos (quick checks)."""
     truth = list(csv.DictReader(open(truth_csv, newline="", encoding="utf-8")))
+    empty = [t["video"] for t in truth if not (t.get("plate") or "").strip()]
+    if empty:
+        log(f"Skipping {len(empty)} ground-truth row(s) without a plate: {', '.join(empty)}")
+    truth = [t for t in truth if (t.get("plate") or "").strip()]
     names = sorted({t["video"] for t in truth})[:limit]
     truth = [t for t in truth if t["video"] in names]
     per_video, rows_by_video, frames, secs = {}, {}, 0, 0.0

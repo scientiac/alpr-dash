@@ -2,6 +2,7 @@
 
 Adapters
   plate_detector / yolo_v9, rf_detr   ONNX detectors run by open-image-models
+  plate_detector / ultralytics        YOLOv8 / YOLO11 exported to ONNX by Ultralytics
   ocr / fast_plate_ocr                ONNX + plate_config.yaml from fast-plate-ocr
 """
 
@@ -25,6 +26,12 @@ def session_options(threads=settings.THREADS):
 def detector(info, conf, threads=settings.THREADS):
     """open-image-models detector from local files or the model hub."""
     path = info.file("model")
+    if info.adapter == "ultralytics":
+        from .ultralytics import UltralyticsDetector
+        if not path:
+            raise ValueError("ultralytics models need files: {model: ...onnx}")
+        return UltralyticsDetector(path, info.manifest.get("labels") or ["license_plate"], conf,
+                                   info.manifest.get("iou", 0.5), session_options(threads))
     if path:
         labels = info.manifest.get("labels") or ["license_plate"]
         return create_detector(path, backend=info.adapter, class_labels=labels,

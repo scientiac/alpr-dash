@@ -2,7 +2,8 @@
 
 - Uploaded videos are processed one at a time, oldest first.
 - Every enabled camera runs in its own thread and reconnects when its stream
-  drops. The URL `testset://` plays the test videos in a loop, like a camera.
+  drops. The URL `testset://` plays the test videos in a loop, like a camera;
+  `testset://nepali` plays only the videos in testset/nepali.
 - The newest annotated frame of each running job is written to LIVE_DIR for
   the API's live view; progress and what is in view go to the job row.
 """
@@ -113,7 +114,11 @@ def run_camera(cam, stop):
         report = _progress(job.id, live, stop)
         while not stop.is_set():
             looped = cam.url.startswith("testset://")
-            sources = testset(settings.TESTSET_DIR) if looped else [cam.url]
+            sub = cam.url[len("testset://"):].strip("/") if looped else ""
+            folder = (settings.TESTSET_DIR / sub).resolve()
+            if looped and settings.TESTSET_DIR.resolve() not in (folder, *folder.parents):
+                raise VideoError("testset:// may only name a folder inside the test set")
+            sources = testset(folder) if looped else [cam.url]
             for src in sources:
                 if stop.is_set():
                     break

@@ -44,6 +44,7 @@ def _adapters():
     from .adapters.plates import PlateDetector, PlateReader
     from .adapters.vehicles import Describer, VehicleDetector
     return {("plate_detector", "yolo_v9"): PlateDetector, ("plate_detector", "rf_detr"): PlateDetector,
+            ("plate_detector", "ultralytics"): PlateDetector, ("vehicle_detector", "ultralytics"): VehicleDetector,
             ("ocr", "fast_plate_ocr"): PlateReader,
             ("vehicle_detector", "rf_detr"): VehicleDetector, ("vehicle_detector", "yolo_v9"): VehicleDetector,
             ("vehicle_attributes", "clip_zero_shot"): Describer}

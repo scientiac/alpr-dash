@@ -15,7 +15,7 @@ export const HELP = {
   // ---------- live ----------
   "live": { title: "Live view", text: "Shows the video being processed right now with boxes around vehicles (blue, with their tracking number) and plates (green when the reading is confirmed)." },
   "live.cameras": { title: "Cameras", text: "Network cameras processed continuously while switched on. If a stream drops, the system reconnects on its own." },
-  "live.url": { title: "Camera address", text: "An RTSP or HTTP stream address from the camera's settings (e.g. rtsp://user:password@192.168.1.20/stream), a number like 0 for a camera attached to the server, or testset:// to replay the test videos." },
+  "live.url": { title: "Camera address", text: "An RTSP or HTTP stream address from the camera's settings (e.g. rtsp://user:password@192.168.1.20/stream), a number like 0 for a camera attached to the server, or testset:// to replay the test videos (testset://nepali for one folder)." },
   "live.profile": { title: "Model profile", text: "Which set of recognition models this camera uses, e.g. one trained for a particular country. Leave empty for the default." },
 
   // ---------- uploads ----------
