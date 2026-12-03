@@ -1,0 +1,56 @@
+# Class name in a character-box dataset  ->  text it stands for on the plate.
+# Datasets on Roboflow / Kaggle label Devanagari characters with Latin names.
+# prepare_ocr.py lists every class name it cannot find here: add those lines.
+# Keys are matched case-insensitively. A value may be more than one character.
+
+# digits (Devanagari digits on old plates)
+"0": "०"
+"1": "१"
+"2": "२"
+"3": "३"
+"4": "४"
+"5": "५"
+"6": "६"
+"7": "७"
+"8": "८"
+"9": "९"
+
+# zone codes (old plates)
+ba: "बा"        # Bagmati
+na: "ना"        # Narayani
+lu: "लु"        # Lumbini
+ga: "ग"         # Gandaki  (some datasets: "गा")
+ko: "को"        # Koshi
+me: "मे"        # Mechi
+sa: "स"         # Sagarmatha
+ja: "ज"         # Janakpur
+bhe: "भे"       # Bheri
+dha: "ध"        # Dhaulagiri
+ka: "क"         # Karnali
+ra: "रा"        # Rapti
+se: "से"        # Seti
+ma: "म"         # Mahakali
+
+# vehicle class letters
+cha: "च"        # private car
+pa: "प"         # private motorcycle
+kha: "ख"        # public / heavy
+ha: "ह"
+jha: "झ"
+ya: "य"
+yan: "ञ"
+nya: "ञ"
+ta: "त"
+gha: "घ"
+da: "द"
+la: "ल"
+va: "व"
+wa: "व"
+ca: "च"
+chha: "छ"
+
+# province plates
+pra: "प्र"
+pradesh: "प्रदेश"
+de: "दे"
+sha: "श"
