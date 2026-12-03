@@ -1,0 +1,42 @@
+# Production deployment: docker compose up -d --build   (settings in .env)
+x-backend: &backend
+  build: ./backend
+  env_file: .env
+  environment:
+    DEBUG: "0"
+    POSTGRES_DB: anpr
+    POSTGRES_USER: anpr
+    POSTGRES_HOST: db
+    ALLOWED_HOSTS: ${DOMAIN:-localhost},api
+    CSRF_TRUSTED_ORIGINS: https://${DOMAIN:-localhost}
+  volumes:
+    - data:/data                 # media (photos, uploads, videos), live frames, static files
+    - ./models:/models           # model store: built-in manifests and installed models
+    - cache:/home/app/.cache     # downloaded model weights
+  depends_on:
+    db: {condition: service_healthy}
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment: {POSTGRES_DB: anpr, POSTGRES_USER: anpr, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U anpr"], interval: 5s, retries: 10}
+    restart: unless-stopped
+  api:
+    <<: *backend
+  worker:
+    <<: *backend
+    command: ["python", "manage.py", "worker"]
+  web:
+    build: ./frontend
+    environment: {DOMAIN: "${DOMAIN:-localhost}", MAX_UPLOAD_MB: "${MAX_UPLOAD_MB:-2048}"}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddy:/data
+      - data:/static-src:ro
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes: {pgdata: {}, data: {}, cache: {}, caddy: {}}
