@@ -168,6 +168,7 @@ Data lives in Docker volumes: `pgdata` (database), `data` (photos, uploads, anno
     [`TIME_ZONE`], [e.g. `Asia/Kathmandu` (used for dates and hourly statistics)],
     [`S3_*`], [optional, see @sec:s3],
     [`MAX_UPLOAD_MB`], [largest upload, default 2048],
+    [`HSTS_SECONDS`], [`0` at first; `31536000` once HTTPS works on the domain (browsers then refuse plain HTTP)],
   )
 + Start it:
   ```
@@ -223,7 +224,7 @@ Uploads are shared between workers safely (each job is claimed once). Cameras mu
 = Security checklist
 
 - `DEBUG=0`, a unique `SECRET_KEY`, and a strong `POSTGRES_PASSWORD`; never commit `.env`.
-- HTTPS only (Caddy does this); cookies are then marked secure automatically.
+- HTTPS only (Caddy does this); cookies are then marked secure automatically. Once the site works over HTTPS, set `HSTS_SECONDS=31536000`.
 - The OAuth consent screen published, and only your domain in the authorised origins.
 - `ADMIN_EMAILS` limited to the responsible people; review the *Users* page regularly and disable accounts of people who leave.
 - The database port is not published; only ports 80 and 443 are open on the server.

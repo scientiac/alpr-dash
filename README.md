@@ -19,11 +19,12 @@ testset/    test videos + ground truth             docs/      report and trainin
 Needs [uv](https://docs.astral.sh/uv/) and Node.js 20+. No GPU or other system packages.
 
 ```
-cp .env.example .env        # set ADMIN_EMAILS; GOOGLE_CLIENT_ID, or keep DEV_LOGIN=1
+cp .env.example .env        # set ADMIN_EMAILS and GOOGLE_CLIENT_ID (origin http://localhost:5173)
 scripts/dev.sh              # API :8000, worker, frontend :5173
 ```
 
-Open http://localhost:5173. Models (~280 MB) download on first use.
+Open http://localhost:5173 and sign in with Google. Models (~280 MB) download on first use.
+Every page has ? icons that explain it; their texts are in `frontend/src/lib/help.ts`.
 
 ```
 cd backend
