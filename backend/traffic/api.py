@@ -23,7 +23,7 @@ from anpr.sources import VideoError, probe
 from anpr.text import clean, key
 
 from . import services
-from .models import Camera, Job, ModelProfile, Record, WatchEntry
+from .models import Camera, Job, ModelProfile, Record, Setting, WatchEntry
 
 router = Router(auth=approved)
 
@@ -276,8 +276,28 @@ def _camera(c):
 
 
 def _check_url(url):
-    if not (url.isdigit() or url.startswith("testset://") or url.lower().startswith(engine_settings.STREAM_PREFIXES)):
-        raise HttpError(400, "Use an rtsp:// or http(s):// URL, a device number such as 0, or testset://")
+    if url.startswith("testset://"):
+        if not Setting.get("allow_testset", False):
+            raise HttpError(400, "testset:// streams are switched off; turn on Allow testset:// first")
+        return
+    if not (url.isdigit() or url.lower().startswith(engine_settings.STREAM_PREFIXES)):
+        raise HttpError(400, "Use an rtsp:// or http(s):// stream address, or a device number such as 0")
+
+
+class SettingsIn(Schema):
+    allow_testset: bool | None = None
+
+
+@router.get("/settings", tags=["settings"])
+def get_settings(request):
+    return {"allow_testset": bool(Setting.get("allow_testset", False))}
+
+
+@router.patch("/settings", tags=["settings"], auth=admin_only)
+def change_settings(request, data: SettingsIn):
+    if data.allow_testset is not None:
+        Setting.put("allow_testset", data.allow_testset)
+    return get_settings(request)
 
 
 @router.get("/cameras", tags=["cameras"])

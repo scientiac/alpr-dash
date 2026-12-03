@@ -93,3 +93,18 @@ class WatchEntry(models.Model):
     note = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL)
     created = models.DateTimeField(auto_now_add=True)
+
+
+class Setting(models.Model):
+    """System-wide options changed by admins in the dashboard (key -> JSON value)."""
+    key = models.CharField(max_length=50, primary_key=True)
+    value = models.JSONField(default=None, null=True)
+
+    @classmethod
+    def get(cls, key, default=None):
+        row = cls.objects.filter(key=key).first()
+        return default if row is None else row.value
+
+    @classmethod
+    def put(cls, key, value):
+        cls.objects.update_or_create(key=key, defaults={"value": value})

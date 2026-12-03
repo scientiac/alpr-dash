@@ -28,7 +28,7 @@ from anpr.pipeline import process
 from anpr.recorder import Recorder
 from anpr.sources import VideoError, testset
 
-from ...models import Camera, Job
+from ...models import Camera, Job, Setting
 from ...services import DjangoSink, default_profile, engine_for
 
 RECONNECT_S = 5
@@ -173,6 +173,8 @@ class Command(BaseCommand):
                         upload_thread.start()
                 enabled = {} if no_cameras else {
                     c.id: c for c in Camera.objects.filter(enabled=True).select_related("profile", "created_by")}
+                if not Setting.get("allow_testset", False):        # test-video streams switched off
+                    enabled = {i: c for i, c in enabled.items() if not c.url.startswith("testset://")}
                 for cid, (th, stop, url, prof) in list(cams.items()):
                     c = enabled.get(cid)
                     if not th.is_alive() or c is None or (c.url, c.profile_id) != (url, prof):

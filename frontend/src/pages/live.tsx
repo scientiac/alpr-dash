@@ -24,6 +24,11 @@ export function Live() {
     select: (j) => j.filter((x) => x.status === "processing") })
   const cams = useQuery({ queryKey: ["cameras"], queryFn: () => api<Camera[]>("/cameras"), refetchInterval: 3000 })
   const profiles = useQuery({ queryKey: ["profiles"], queryFn: () => api<Profile[]>("/profiles") })
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => api<{ allow_testset: boolean }>("/settings") })
+  const allowTestset = useMutation({
+    mutationFn: (on: boolean) => api("/settings", { method: "PATCH", json: { allow_testset: on } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] }), onError: (e) => toast.error(e.message),
+  })
   const run = jobs.data ?? []
   const job = run.find((j) => String(j.id) === pick) ?? run[0] ?? null
   const refresh = () => qc.invalidateQueries({ queryKey: ["cameras"] })
@@ -59,7 +64,12 @@ export function Live() {
           </CardContent></Card>
       </div>
       <Card>
-        <CardHeader><CardTitle><WithHelp id="live.cameras">Cameras</WithHelp></CardTitle><CardDescription>Switch a camera on to process it continuously</CardDescription></CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+          <div className="grid gap-1.5"><CardTitle><WithHelp id="live.cameras">Cameras</WithHelp></CardTitle><CardDescription>Switch a camera on to process it continuously</CardDescription></div>
+          {user?.is_admin && <label className="flex items-center gap-2 text-sm">
+            <Switch checked={!!settings.data?.allow_testset} onCheckedChange={(v) => allowTestset.mutate(v)} aria-label="Allow testset://" />
+            <WithHelp id="live.testset"><span className="font-mono text-xs">Allow testset://</span></WithHelp></label>}
+        </CardHeader>
         <CardContent className="grid gap-4">
           {!cams.data?.length ? <Empty>No cameras yet</Empty> : cams.data.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">

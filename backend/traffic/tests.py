@@ -64,6 +64,12 @@ class ApiTests(TestCase):
         self.assertEqual(self.call("delete", "/api/watchlist/1").status_code, 401)    # members add, admins remove
         self.assertEqual(self.call("post", "/api/cameras", {"name": "c", "url": "0"}).status_code, 401)
 
+    def test_testset_streams_need_the_option(self):
+        self.sign_in("admin@example.com")
+        self.assertEqual(self.call("post", "/api/cameras", {"name": "t", "url": "testset://nepali"}).status_code, 400)
+        self.assertEqual(self.call("patch", "/api/settings", {"allow_testset": True}).json(), {"allow_testset": True})
+        self.assertEqual(self.call("post", "/api/cameras", {"name": "t", "url": "testset://nepali"}).status_code, 200)
+
     def test_csrf_required(self):
         self.client = Client(enforce_csrf_checks=True)
         self.sign_in("admin@example.com")
