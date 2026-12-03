@@ -15,9 +15,9 @@
 #show: ieee.with(
   title: [AI-Based Automatic Vehicle Number Plate Detection and Recognition System],
   abstract: [
-    This project turns a traffic video into searchable vehicle records. A user uploads a video in a web dashboard (or connects a live camera); the system detects and tracks every vehicle, finds and reads its number plate, and stores one record per vehicle with the date and time, the time in the video, the plate text and confidence, the vehicle type and tracking ID, a recognition status, and photos of the plate and the vehicle.
+    This project turns traffic videos into searchable vehicle records in a web application. An approved user (signed in with Google) uploads a video or connects a live camera; the system detects and tracks every vehicle, finds and reads its number plate, and stores one record per vehicle with the date and time, the time in the video, the plate text and confidence, the vehicle type and tracking ID, a recognition status, and photos of the plate and the vehicle.
 
-    Four small neural networks run locally on an ordinary CPU. Vehicles are tracked with ByteTrack; each plate is read many times and the readings are combined by a vote, and uncertain results are marked for review instead of being trusted. Records are kept in SQLite. The dashboard has an overview, video upload with progress and annotated playback, a searchable and filterable records table with CSV export, analytics, live cameras and a whitelist/blacklist. On 14 test videos all 15 readable plates were read exactly, with no false or duplicate plate records, at about 9 frames per second.
+    Four small neural networks run locally on an ordinary CPU. Vehicles are tracked with ByteTrack; each plate is read many times and the readings are combined by a vote, and uncertain results are marked for review instead of being trusted. A Django REST backend with a separate worker stores records in SQLite or PostgreSQL and photos in file or S3 storage; a React dashboard built with shadcn/ui offers upload with progress and annotated playback, a searchable records table with review and CSV export, analytics, live cameras, a whitelist/blacklist, and admin pages for users and models. Models are described by manifests and grouped in profiles, so models trained for other countries can be swapped in without code changes. On 14 test videos all 15 readable plates were read exactly, with no false or duplicate plate records, at about 9 frames per second.
   ],
   authors: (
     (
@@ -25,7 +25,7 @@
       email: "spandan@3o14.com"
     ),
   ),
-  index-terms: ("Number plate recognition", "OCR", "YOLO", "ByteTrack", "SQLite", "Web dashboard"),
+  index-terms: ("Number plate recognition", "OCR", "ByteTrack", "Django", "React", "Web application"),
   figure-supplement: [Fig.],
 )
 
@@ -35,19 +35,17 @@
 
 Automatic number plate recognition (ANPR) is used for parking, access control and traffic monitoring. The system has to find vehicles and their small plates in a busy picture, read the characters despite blur, shadows and odd angles, record each vehicle once, and say honestly when it is not sure.
 
-The first prototype of this project used classical image processing (edges, thresholds, contour shapes) with the general-purpose Tesseract OCR engine. It needed many hand-tuned numbers, confused similar characters and mistook grilles and leaves for plates. It was replaced by models trained for the job, which is simpler and far more accurate. This report describes the complete system built to the internship assignment: upload, detection, tracking, recognition, database, dashboard, and the second-phase features except user accounts.
+This report describes a complete, deployable web application built to the internship assignment. It is a separate *backend* (Python, Django REST API and a processing worker) and *frontend* (React with shadcn/ui), signed in with Google, with admin approval of users, a database and file storage that can run on one computer or on a server, and models that can be retrained for other countries and swapped without changing code. A companion document, *Training and Swapping Models* (`docs/training.pdf`), explains how to train and test new models.
 
 == What the system does
 
-+ The user uploads a traffic video (MP4, AVI, MOV, MKV, WebM) in the dashboard; it is checked and queued.
-+ Each frame: vehicles are detected and tracked (ByteTrack), plates are detected separately, linked to their vehicle, cropped and read (OCR).
-+ When a vehicle leaves, one record is stored with its photos; uncertain readings are marked "requires review".
-+ The dashboard shows progress, the annotated video, the records (search, filters, sort, CSV export), statistics and charts.
-+ Second phase: live cameras (RTSP/HTTP streams and webcams) and a whitelist/blacklist with alerts.
++ An approved user uploads a traffic video (MP4, AVI, MOV, MKV, WebM); it is checked and queued.
++ The worker detects and tracks vehicles (ByteTrack), detects plates separately, links them to their vehicle, crops and reads them (OCR), and votes over many readings.
++ One record is stored per vehicle with its photos; uncertain readings are marked "requires review".
++ The dashboard shows progress, the annotated video, the records (search, filters, sort, review, CSV export), statistics and charts.
++ Second phase: live cameras, a whitelist/blacklist with alerts, and Google sign-in with admin approval.
 
 = Requirements Coverage
-
-@tab:req maps each requirement of the assignment to what was built.
 
 #figure(
   table(
@@ -56,21 +54,22 @@ The first prototype of this project used classical image processing (edges, thre
     stroke: 0.5pt,
     inset: 4pt,
     [*Requirement*], [*Implementation*],
-    [A. Upload], [Drag-and-drop or file picker; type and size checked in the browser and on the server; upload progress; every file is test-decoded, corrupted ones fail with a message; queue with status and progress; annotated video playable in the browser.],
+    [A. Upload], [Drag-and-drop with type and size checks in the browser and on the server; upload progress; every file is test-decoded and corrupted ones are rejected with a reason; queue with status and progress; annotated video playable in the browser.],
     [B. Vehicles], [RF-DETR detects cars, motorcycles, buses, trucks (vans via CLIP); boxes and tracking IDs drawn; ByteTrack; duplicate merging.],
-    [C. Plates], [Separate plate detector; crop; contrast enhancement and sharpening when a reading is unsure; OCR; confidence; voting over many frames; status recognized / requires review / unrecognized.],
-    [D. Logging], [Every field listed (ID, date/time, video time, plate, type, tracking ID, confidence, plate image, vehicle image, file name, status) in SQLite; kept across restarts.],
-    [E. Dashboard], [Overview, Upload and Processing results, Records, Analytics, CSV export; plus Live and Watchlist.],
-    [3. Table], [All eight columns; search by full or partial plate; filters by type, status, source, date/time range; newest/oldest; evidence photos open full size; CSV of the filtered records.],
-    [6. Testing], [`license-eval` with manually verified plates (@sec:results).],
-    [Phase 2], [Live CCTV/IP cameras and webcams with reconnecting, live annotated view, whitelist/blacklist with alerts. User accounts were left out on purpose.],
+    [C. Plates], [Separate plate detector; crop; contrast enhancement when unsure; OCR; confidence; voting; recognized / requires review / unrecognized.],
+    [D. Logging], [All listed fields in a relational database (SQLite or PostgreSQL), photos in file or S3 storage; kept across restarts.],
+    [E. Dashboard], [Dashboard, Uploads, Traffic records, Analytics with charts, CSV export; plus Live, Watchlist, Models, Users.],
+    [3. Table], [All eight columns; search by full or partial plate; filters by type, status, source, date range; newest/oldest; evidence photos; CSV of the filtered records.],
+    [4. Stack], [Python, OpenCV, Django REST (Django Ninja), React, SQLite/PostgreSQL, Recharts via shadcn charts; deviations in @tab:stack.],
+    [6. Testing], [`manage.py evaluate` with manually verified plates; backend tests (@sec:results).],
+    [Phase 2], [Live cameras with reconnecting; whitelist/blacklist with alerts; Google sign-in with admin approval.],
   ),
   caption: [Requirements and how they are met.],
 ) <tab:req>
 
 = Architecture
 
-The code is split by job, and the AI processing is separate from the web code (@tab:files).
+The system is split into parts that only talk through clear interfaces (@tab:parts), so each can be changed or scaled on its own.
 
 #figure(
   table(
@@ -78,30 +77,23 @@ The code is split by job, and the AI processing is separate from the web code (@
     align: (left, left),
     stroke: 0.5pt,
     inset: 4pt,
-    [*File*], [*Purpose*],
-    [`config.py`], [All settings],
-    [`sources.py`], [Files, streams, cameras; checking videos],
-    [`recognizer.py`], [Plate detection, OCR, enhancement],
-    [`vehicles.py`], [Vehicle detection; colour, make, van],
-    [`bytetrack.py`], [Vehicle tracking (ByteTrack)],
-    [`tracker.py`], [Plate tracking, voting, status, direction],
-    [`pipeline.py`], [The per-frame loop, drawing, annotated video],
-    [`recorder.py`], [Background recording and duplicate merging],
-    [`jobs.py`], [Upload queue, cameras, progress, cancelling],
-    [`db.py`], [SQLite tables, search, statistics, CSV],
-    [`evaluate.py`], [Accuracy and speed measurement],
-    [`web/server.py`], [HTTP server and JSON API],
-    [`web/index.html`, `app.js`, `app.css`], [Dashboard],
-    [`__init__.py`], [Command line],
+    [*Part*], [*Role*],
+    [`frontend/`], [React + TypeScript single-page app (Vite, shadcn/ui, TanStack Query). Talks to the API only.],
+    [`backend/server`, `accounts`, `traffic`], [Django project: REST API (Django Ninja, OpenAPI docs at `/api/docs`), sign-in, users, records, jobs, cameras, watchlist, model profiles.],
+    [Worker (`manage.py worker`)], [Separate process: runs uploads one at a time and every enabled camera; writes records through the database and storage.],
+    [`backend/anpr`], [The recognition engine: plain Python, no web code. Detectors, OCR, ByteTrack, plate tracking and voting, recorder, evaluation.],
+    [`models/`], [Model store: one folder per model with a `model.yaml` manifest.],
+    [Database], [SQLite locally, PostgreSQL in deployment (same code, Django ORM and migrations).],
+    [Storage], [Photos, uploads and annotated videos: a local folder, or S3-compatible object storage.],
   ),
-  caption: [Source files in `src/license`.],
-) <tab:files>
+  caption: [Parts of the system.],
+) <tab:parts>
 
-Three kinds of threads work together. The *web server* answers the browser. One *job worker* processes uploaded videos one after another (each already uses several CPU cores), and each running *camera* has its own thread. A single *recorder* thread receives the vehicles that left the picture and does the slower work: describing the vehicle, merging duplicates, saving photos and writing the database. This keeps the video loop fast.
+The engine does not know about Django: the worker gives it a video and a *sink*, and the engine hands every record (fields and photos) to the sink, which saves them in the database and storage. The same engine runs in `manage.py evaluate` with an in-memory sink. The API never runs models except to check an uploaded video can be decoded; the slow work happens in the worker, which can run on another machine sharing the database, storage and model store.
 
 = Models
 
-Four neural networks are used (@tab:models). All are ONNX files that run with ONNX Runtime on the CPU; they are downloaded on the first run and cached, after which the system works offline.
+Four kinds of neural network are used (@tab:models). Every model is a folder in the model store with a manifest naming its *kind* and the *adapter* that runs it; adapters are the only code that knows a model's file format. A *model profile* (managed on the *Models* page) chooses one model of each kind, and every upload and camera uses a profile. A model trained for another country or script is therefore installed (as a zip, from the dashboard) and selected in a profile; the application code stays the same. Each record stores the profile that produced it, so profiles can be compared in *Analytics* and with `manage.py evaluate`.
 
 #figure(
   table(
@@ -109,20 +101,18 @@ Four neural networks are used (@tab:models). All are ONNX files that run with ON
     align: (left, left, right),
     stroke: 0.5pt,
     inset: 4pt,
-    [*Job*], [*Model and licence*], [*Size*],
-    [Find plates], [YOLOv9-t 512 px plate detector, `open-image-models` (MIT)], [8 MB],
-    [Read plates], [CCT-S v2 global plate OCR, `fast-plate-ocr` (MIT)], [5 MB],
-    [Find vehicles, type], [RF-DETR nano 384 px, COCO (Apache-2.0)], [115 MB],
-    [Colour, make, van], [MobileCLIP-B (LT), 8-bit (Apple research licence)], [150 MB],
+    [*Kind*], [*Built-in model and licence*], [*Size*],
+    [Plate detector], [YOLOv9-t 512 px, `open-image-models` (MIT; YOLOv9 design GPL-3.0)], [8 MB],
+    [OCR], [CCT-S v2 global (Latin) plate OCR, `fast-plate-ocr` (MIT)], [5 MB],
+    [Vehicle detector], [RF-DETR nano 384 px, COCO (Apache-2.0)], [115 MB],
+    [Attributes (optional)], [MobileCLIP-B (LT), 8-bit (Apple, research use only)], [150 MB],
   ),
-  caption: [Models used.],
+  caption: [Built-in models.],
 ) <tab:models>
 
-*Licences.* The plate detector and OCR packages are MIT licensed; the plate detector is based on the YOLOv9 design, whose original code is GPL-3.0, which should be checked before commercial use. RF-DETR is Apache-2.0. The MobileCLIP weights are licensed by Apple for *non-commercial research only*; they are used only for colour, make and van, and `DESCRIBE_VEHICLES = False` in `config.py` turns them off (vehicle type still works). For a commercial product this model must be replaced.
+*Licences.* The MobileCLIP weights may only be used for non-commercial research; leave the attributes slot of a profile empty for other uses (vehicle type still works). The plate detector is based on the YOLOv9 design, whose original code is GPL-3.0; for a commercial product, train a plate detector with RF-DETR (Apache-2.0) as described in the training document.
 
 == Choices against the suggested stack
-
-The assignment suggests a stack; @tab:stack shows where this project differs and why.
 
 #figure(
   table(
@@ -131,14 +121,15 @@ The assignment suggests a stack; @tab:stack shows where this project differs and
     stroke: 0.5pt,
     inset: 4pt,
     [*Part*], [*Suggested*], [*Used, and why*],
-    [Vehicles], [YOLO], [RF-DETR nano: already part of the installed package, Apache-2.0 (Ultralytics YOLO is AGPL), no PyTorch needed.],
-    [OCR], [PaddleOCR / EasyOCR], [A plate-specific OCR model: 5 MB, about 3 ms per plate, trained on plates; the general OCR engines are much larger and slower.],
-    [Backend], [Flask / FastAPI], [Python's built-in HTTP server: no extra dependency, enough for one machine.],
-    [Charts], [Chart.js], [Small hand-written SVG charts: works offline, no library.],
-    [Tracking, DB, video], [ByteTrack, SQLite, OpenCV], [As suggested.],
+    [Backend], [Flask / FastAPI], [Django with Django Ninja: typed REST and OpenAPI like FastAPI, plus ORM, migrations, sessions, CSRF and an admin site.],
+    [Vehicles], [YOLO], [RF-DETR nano: Apache-2.0 (Ultralytics YOLO is AGPL), no PyTorch needed.],
+    [OCR], [PaddleOCR / EasyOCR], [A plate-specific OCR model: 5 MB, a few ms per plate, and retrainable for any alphabet.],
+    [Charts], [Chart.js], [Recharts through shadcn/ui charts, matching the rest of the UI.],
+    [Tracking, DB, video], [ByteTrack, SQLite, OpenCV], [As suggested; PostgreSQL in deployment.],
   ),
   caption: [Suggested and used technology.],
 ) <tab:stack>
+
 
 = Processing a Video
 
@@ -201,177 +192,151 @@ The best record is kept: recognized before review before unrecognized, then the 
 
 == Direction
 
-The first and last boxes of a track are compared: a plate or vehicle that grows by 15% or moves down the picture by 5% comes towards the camera ("in"); one that shrinks or moves up goes away ("out"); otherwise the direction is left empty. `TOWARDS_CAMERA` in `config.py` swaps them for a camera facing the exit.
+The first and last boxes of a track are compared: a plate or vehicle that grows by 15% or moves down the picture by 5% comes towards the camera ("in"); one that shrinks or moves up goes away ("out"); otherwise the direction is left empty. `TOWARDS_CAMERA` in `backend/anpr/settings.py` swaps them for a camera facing the exit.
 
-= Storage
-
-Everything is stored in the `data` folder, which is created readable by the current user only.
+= Storage and API
 
 == Database
 
-SQLite (part of Python, one file, no server) keeps four tables: `sightings` (the traffic records, @tab:schema), `jobs` (uploads and cameras with status, progress, speed and errors), `cameras` and `watchlist`. Write-ahead logging lets the dashboard read while the recorder writes, and the data survives restarts. Databases from earlier versions are upgraded automatically on start.
+Django's ORM keeps the same code on SQLite (local, one file, write-ahead logging) and PostgreSQL (deployment); the schema is created and upgraded by migrations. The main tables are `Record` (@tab:schema), `Job` (uploads and camera sessions with status, progress, speed, live view state and errors), `Camera`, `WatchEntry`, `ModelProfile` and `User`.
 
 #figure(
   table(
-    columns: (auto, 1fr),
+    columns: (1fr, 1fr),
     align: (left, left),
     stroke: 0.5pt,
     inset: 4pt,
     [*Column*], [*Meaning*],
-    [`id`], [Record ID],
-    [`time`], [Date and time the record was made],
-    [`video_time`], [Seconds from the start of the video],
-    [`source`, `job_id`], [Video file name or camera; its job],
-    [`plate`], [Recognised plate ('' if unreadable)],
-    [`vehicle_type`], [car, van, motorcycle, bus, truck],
-    [`track_id`], [Vehicle tracking ID],
+    [`id`, `time`], [Record ID; when the record was made],
+    [`video_time`, `source`, `job`], [Seconds into the video; file or camera; its job],
+    [`plate`, `plate_key`], [Plate text (Unicode); normalised for matching],
+    [`vehicle_type`, `track_id`], [car, van, motorcycle, bus, truck; ByteTrack ID],
     [`confidence`, `readings`], [OCR confidence 0--100; readings voted],
-    [`status`, `reviewed`], [recognized / review / unrecognized; checked by a person],
-    [`plate_image`, `vehicle_image`], [Photo paths],
-    [`direction`, `colour`, `make`], [Extra vehicle details],
+    [`status`, `reviewed_by`], [recognized / review / unrecognized; who checked it],
+    [`plate_image`, `vehicle_image`], [Photo names in storage],
+    [`direction`, `colour`, `make`, `profile`], [Extra details; model profile used],
   ),
-  caption: [Main columns of the `sightings` table.],
+  caption: [Main columns of the `Record` table.],
 ) <tab:schema>
 
-== Photos and videos
+== Files
 
-Photos are JPEG files in `data/images`, one folder per day; the database stores their path. Files keep the database small, are easy to back up, and are sent straight to the browser. Uploaded videos are kept in `data/uploads` and the annotated videos (WebM, which browsers play) in `data/videos`.
+Photos, uploaded videos and annotated videos (WebM, which browsers play) are written through Django's storage layer: a local folder by default, or any S3-compatible service (AWS S3, MinIO, Cloudflare R2, ...) when `S3_BUCKET` is set. Files are never public: the API serves them only to approved users (with seeking for videos), and with S3 it redirects to a link that expires after ten minutes.
 
 == API
 
-The browser uses a small JSON API, which other programs can use too (@tab:api).
+The REST API is under `/api`; interactive documentation is at `/api/docs`. @tab:api lists the main endpoints. Every endpoint except sign-in requires an approved user; changing users, cameras, profiles and models requires an admin. Writes need the CSRF token.
 
 #figure(
   table(
-    columns: (auto, 1fr),
+    columns: (1fr, 1fr),
     align: (left, left),
     stroke: 0.5pt,
     inset: 4pt,
     [*Endpoint*], [*Purpose*],
-    [`POST /api/upload?name=`], [Upload a video (body = file)],
-    [`GET /api/jobs`], [Processing status and progress],
-    [`POST /api/jobs/<id>/cancel`], [Stop a job],
-    [`GET /api/records?…`], [Search, filter, sort, page],
-    [`GET/POST/DELETE /api/records/<id>`], [Get, review, delete a record],
-    [`GET /api/export.csv?…`], [Filtered records as CSV],
-    [`GET /api/stats`, `/api/trend`], [Statistics, traffic over time],
-    [`/api/cameras`, `/api/watchlist`], [Manage cameras and lists],
-    [`/stream/<job>.mjpg`, `/videos/…`], [Live and annotated video],
+    [`/auth/google`, `/auth/me`, `/auth/logout`], [Sign in with a Google ID token; current user],
+    [`POST /uploads`], [Upload a video (with a model profile)],
+    [`/jobs`, `/jobs/{id}/cancel`, `/jobs/{id}/live.mjpg`], [Status and progress; stop; live view],
+    [`/records`, `/records/{id}`], [Search, filter, sort, page; review; delete],
+    [`/records/export.csv`], [Filtered records as CSV],
+    [`/stats`, `/stats/trend`, `/stats/processing`], [Statistics],
+    [`/cameras`, `/watchlist`, `/alerts`], [Cameras; lists; blacklist alerts],
+    [`/models`, `/profiles`, `/users`], [Model store, profiles, user approval],
+    [`/media/{name}`], [Photos and videos (approved users only)],
   ),
   caption: [Main API endpoints.],
 ) <tab:api>
 
 = Dashboard
 
-The dashboard (`http://127.0.0.1:8000`) is one page with a minimal look and light and dark themes (following the system, or chosen with the button in the header). Its sections follow the way the app is used: see what is happening, watch it, feed it videos, then work with the records. The header with the section tabs stays at the top; the tabs jump to a section and follow the scroll, and each section's title (with the record filters) stays visible while scrolling through it. The sections are:
+The frontend is a React single-page app with shadcn/ui components, a collapsible sidebar, and light and dark themes (following the system, or chosen in the header). Its pages are:
 
-- *Overview*: total records, recognized, requiring review and unreadable plates, vehicle types, incoming/outgoing and what is being processed now.
-- *Upload and processing*: drop or choose videos; upload progress; a table of processing results with status, progress bar, speed, length and record count, and buttons to watch the annotated video, open its records, cancel or remove it. Invalid or corrupted files are shown as failed with the reason.
-- *Traffic records* (@fig:records): the table with all eight required columns; search by full or partial plate (also colour, make, type, direction); filters for vehicle type, status, source and a date/time range; newest or oldest first; pages of 50; *Export CSV* of exactly the filtered records. Clicking a row opens the evidence photos (full size in a new tab), all details, and the review tools: correct the plate, change the status, add the plate to a list, or delete the record.
-- *Analytics*: vehicles by category, recognition status, direction and watchlist hits, and traffic over time by vehicle type (5-minute, hourly or daily bars depending on the time span), with a table view of the same numbers.
-- *Live*: the annotated video of whatever is being processed, the vehicles and plates in view, and the cameras.
-- *Watchlist*: the whitelist and blacklist.
+- *Dashboard*: records, recognized, requiring review and unreadable plates, read rate and average confidence, latest records, vehicle types, what is processing now.
+- *Live* (@fig:live): the annotated video of a running upload or camera with what is in view; cameras are added, switched on and off here (admins).
+- *Uploads*: drag-and-drop upload with progress and the model profile to use; processing results with status, progress, speed, length, records, the annotated video, cancel and delete.
+- *Traffic records* (@fig:records): all eight required columns; search by full or partial plate; filters for vehicle type, status, source and date range; newest or oldest first; pages of 50; CSV export of exactly the filtered records. A row opens the evidence photos, all details and the review tools (correct the plate, change the status, add to a list, delete).
+- *Analytics*: vehicles, read rate, confidence, speed; traffic over time by type; vehicles by category; recognition status; traffic by hour of day; a comparison of model profiles; records per source.
+- *Watchlist*: whitelist and blacklist; a newly recorded blacklisted plate raises an alert for every signed-in user.
+- *Models* (admins): profiles, installed models with kind, language and licence, and installing a model package.
+- *Users* (admins): approve, disable and make admins.
 
-#figure(
-  image("figures/dashboard_records.jpg", width: 100%),
-  caption: [Traffic records with search and filters.],
-) <fig:records>
+#figure(image("figures/dashboard_records.jpg", width: 100%), caption: [Traffic records.]) <fig:records>
+#figure(image("figures/dashboard_live.jpg", width: 100%), caption: [Live view of the test-video loop camera.]) <fig:live>
+
+= Sign-in and Access
+
+Users sign in only with Google. The browser gets an ID token from Google Identity Services and sends it to the API, which checks its signature against Google's keys, the audience (our client ID), the issuer and that the email is verified, then starts a session (an HTTP-only cookie). New users are *pending* and see a waiting page until an admin approves them. Admins are set at deployment: every email in `ADMIN_EMAILS` becomes an admin and is approved automatically on first sign-in; admins can make other admins. Disabled users cannot sign in.
+
+Other protections: CSRF tokens on every change, secure cookies over HTTPS, files only through the API, uploads checked by type, size and decoding, model packages checked for unsafe paths and actually loaded before installing, and the data folder readable only by its owner. For local work without a Google client, `DEV_LOGIN=1` allows signing in with any email, but only while `DEBUG=1`.
 
 = Second Phase
 
-*Live cameras.* A camera is an RTSP/HTTP stream URL or a webcam number (`0`). Started cameras are processed in real time: a reader thread keeps only the newest frame, so the system never falls behind. A dropped stream is retried every 5 seconds, and the dashboard shows "connecting", "running" or "reconnecting". This was tested with an MJPEG IP-camera stream and with an unreachable address.
+*Live cameras.* A camera is an RTSP/HTTP stream URL, a webcam number (`0`), or `testset://`, which plays the test videos in a loop like a camera. Enabled cameras run in the worker in real time (a reader keeps only the newest frame), reconnect every 5 seconds when the stream drops, and show "connecting", "running" or "reconnecting".
 
-*Whitelist and blacklist.* Plates are compared after removing spaces and treating easily confused characters as equal (O/0, I/1, ...). Records show which list a plate is on, the lists are applied to old records too, and a newly recorded blacklisted plate raises an alert in the dashboard (and in the console).
+*Whitelist and blacklist.* Plates are compared after removing spaces and punctuation and treating easily confused characters as equal; lists apply to old records too.
 
-*User accounts* were not built, as agreed. The server therefore listens only on this computer by default (`127.0.0.1`); it must not be exposed to a network without adding authentication.
+*Authentication.* As above.
 
-= Installation
+= Running Locally
 
 == Requirements
 
-- A 64-bit Linux, macOS or Windows computer; no GPU needed.
-- About 1 GB of disk space for packages and models, plus space for data (about 50 kB of photos per vehicle, and the uploaded and annotated videos).
-- Internet for the first run only.
-- `uv`, which also installs Python 3.12.
+A 64-bit Linux, macOS or Windows computer (no GPU needed), about 2 GB of disk space for packages and models plus space for data, internet for the first run, and:
 
-No other system packages are needed: the OpenCV package contains FFmpeg for reading and writing video and streams, and SQLite is part of Python. Optional: `sqlite3` to query the database, `typst` to rebuild this document.
+- `uv` (installs Python 3.12 and the backend packages);
+- Node.js 20 or newer with npm (builds the frontend).
+
+No other system packages are needed: OpenCV includes FFmpeg, SQLite is part of Python. Optional: `typst` to rebuild the documents.
 
 == Steps
 
-+ Install `uv`:
-  ```
-  curl -LsSf https://astral.sh/uv/install.sh | sh
-  ```
-  On Windows:
-  ```
-  powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-  ```
-+ Get the code and install the packages:
-  ```
-  git clone <repository> license
-  cd license
-  uv sync
-  ```
-+ Start the dashboard (the first start downloads the models, about 280 MB):
-  ```
-  uv run license
-  ```
-+ Open `http://127.0.0.1:8000`, go to *Upload* and drop a video.
-+ Optional: `uv run license --test` plays the test videos in a loop as a demonstration; `uv run license-eval` measures accuracy and speed; `typst compile docs/main.typ` rebuilds this document.
++ Install `uv` (`curl -LsSf https://astral.sh/uv/install.sh | sh`) and Node.js.
++ Copy the settings and edit them: `cp .env.example .env`. Put your Gmail address in `ADMIN_EMAILS`. For Google sign-in, create an OAuth client ID of type *Web application* in Google Cloud Console with `http://localhost:5173` as an authorised JavaScript origin and put it in `GOOGLE_CLIENT_ID`; or keep `DEV_LOGIN=1` to sign in without Google while developing.
++ Start everything: `scripts/dev.sh`. It installs the packages, prepares the database, and runs the API (port 8000), the worker and the frontend (port 5173).
++ Open `http://localhost:5173` and sign in. The first processing run downloads the models (about 280 MB).
++ Optional: `cd backend && uv run python manage.py test` runs the backend tests; `uv run python manage.py evaluate` measures a model profile.
 
 == Dependencies
 
-@tab:deps lists the Python packages used directly (declared in `pyproject.toml`, exact versions pinned in `uv.lock`). The browser side uses no libraries.
+@tab:deps lists the packages used directly; exact versions are locked in `backend/uv.lock` and `frontend/package-lock.json`.
 
 #figure(
   table(
-    columns: (auto, 1fr),
+    columns: (1fr, 1fr),
     align: (left, left),
     stroke: 0.5pt,
     inset: 4pt,
     [*Package*], [*Used for*],
-    [`fast-alpr[onnx]`], [Plate detector and OCR; brings `onnxruntime`, `open-image-models` (also the vehicle detector) and `fast-plate-ocr`],
-    [`opencv-python-headless`], [Video files and streams, drawing, JPEG and WebM],
-    [`numpy`], [Arrays, Kalman filter, voting],
-    [`tokenizers`], [Text input for the CLIP model],
-    [`huggingface-hub`], [Downloading the CLIP model],
+    [`django`, `django-ninja`], [Web framework, ORM, sessions; typed REST API],
+    [`pyjwt[crypto]`], [Checking Google ID tokens],
+    [`fast-alpr[onnx]`], [Plate detector and OCR runtime (brings `onnxruntime`, `open-image-models`, `fast-plate-ocr`)],
+    [`opencv-python-headless`, `numpy`], [Video, images, maths],
+    [`pyyaml`, `tokenizers`, `huggingface-hub`], [Model manifests; CLIP text input and download],
+    [`gunicorn`, `psycopg`, `django-storages[s3]`], [Deployment only: server, PostgreSQL, S3],
+    [`react`, `react-router`, `@tanstack/react-query`], [Frontend app, pages, data fetching],
+    [`tailwindcss`, shadcn/ui (`radix-ui`, `lucide-react`, `recharts`, `sonner`)], [Components, icons, charts, notifications],
   ),
-  caption: [Python packages.],
+  caption: [Packages.],
 ) <tab:deps>
 
-The standard library covers the rest: `sqlite3` (database), `http.server` (web server), `threading` and `queue` (background work), `csv` (export).
+= Deployment
 
-== Usage
+`docker-compose.yml` runs four containers: PostgreSQL, the API (Gunicorn; it applies migrations on start), the worker (same image), and Caddy, which serves the built frontend, proxies `/api`, and obtains HTTPS certificates automatically.
 
-#figure(
-  table(
-    columns: (auto, 1fr),
-    align: (left, left),
-    stroke: 0.5pt,
-    inset: 4pt,
-    [*Command*], [*What it does*],
-    [`uv run license`], [Start the dashboard],
-    [`… license video.mp4`], [Also process a file now],
-    [`… license --testset`], [Also process all test videos],
-    [`… license rtsp://cam/1`], [Also start a live camera],
-    [`… license --test`], [Play all test videos in a loop, like a live camera],
-    [`… license --no-web a.mp4`], [Process, print records, exit],
-    [`--realtime`], [Play files at natural speed],
-    [`--port N`, `--host H`], [Dashboard address],
-    [`uv run license-eval`], [Evaluate on the test set],
-  ),
-  caption: [Command line.],
-) <tab:usage>
++ On a server with Docker, copy the repository and `.env`. Set `DEBUG=0`, a long random `SECRET_KEY`, `DOMAIN`, `POSTGRES_PASSWORD`, `ADMIN_EMAILS` and `GOOGLE_CLIENT_ID` (add `https://<domain>` to the OAuth client's origins). For object storage set the `S3_*` values; otherwise files stay in a Docker volume.
++ `docker compose up -d --build`, then open `https://<domain>`.
++ Back up the `pgdata` and `data` volumes (or the S3 bucket). The `models/` folder is mounted from the host, so installed models survive rebuilds.
 
-All settings, including thresholds, the colour and make lists, the direction and the upload size limit (2 GB), are in `config.py`.
+The worker can be scaled to another machine with a GPU by running the same image there with the same database, storage and model store. The Docker files were written for this setup but could not be run on the development machine, which has no Docker; they should be tried on a staging server first.
+
 
 = Testing and Evaluation <sec:results>
 
 == Test data and method
 
-The test set is 14 short videos (1280×720, 25 fps, about 20 s each, 7084 frames) recorded at a car park gate, showing Polish (Kraków, `KR`) plates in daylight. The file names (`agh_src*_hrc0`) suggest they come from a video quality test set of AGH University in Kraków; the exact source and its terms of use should be confirmed before the videos are shared further. The ground truth (`src/testset/ground_truth.csv`) lists the 15 vehicles whose plate a person can read in the video. Each plate was read by eye from the video frames and the saved plate photos (@fig:plates); three were marked *difficult* (low resolution, leaves, deep shadow). Other vehicles pass sideways behind the gate without a visible plate; these are not in the ground truth.
+The test set is 14 short videos (1280×720, 25 fps, about 20 s each, 7084 frames) recorded at a car park gate, showing Polish (Kraków, `KR`) plates in daylight. The file names (`agh_src*_hrc0`) suggest they come from a video quality test set of AGH University in Kraków; the exact source and its terms of use should be confirmed before the videos are shared further. The ground truth (`testset/ground_truth.csv`) lists the 15 vehicles whose plate a person can read in the video. Each plate was read by eye from the video frames and the saved plate photos (@fig:plates); three were marked *difficult* (low resolution, leaves, deep shadow). Other vehicles pass sideways behind the gate without a visible plate; these are not in the ground truth.
 
-`uv run license-eval` processes every video into a separate data folder and compares the records with the ground truth. The figures below are from that run on a 16-thread CPU without a GPU.
+`manage.py evaluate` processes every video with a model profile, without writing to the database, and compares the records with the ground truth. The full run below was made with the same engine before it was moved into the web application; after the move it was re-checked on single videos with identical readings. The figures below are from that run on a 16-thread CPU without a GPU.
 
 == Results
 
@@ -436,22 +401,18 @@ All 15 plates were read exactly and marked recognized, with no wrong plate text 
   caption: [Measured processing time.],
 ) <tab:speed>
 
-*Dashboard and database.* The full workflow was tested in a browser (Chromium, light and dark theme): uploading a video with progress, a corrupted file (rejected with a clear message), live view while processing, the blacklist alert, search and filters, manual review, CSV export of the filtered records, the annotated video with seeking, and live cameras (an MJPEG IP-camera stream, and an unreachable address that kept retrying). Records, jobs and lists were kept across restarts, and a database from the previous version was upgraded in place.
+*Dashboard and database.* The workflow was tested in a browser (Chromium, light and dark themes): development sign-in, a second user waiting for approval and being approved (without admin pages), uploading a video with progress, the live view, records, the evidence dialog, analytics, the models page, and a `testset://` camera. A model package was installed through the API (from local files instead of the hub), used in a new profile, and read the plate of a test video correctly. Eight backend tests cover sign-in and approval, permissions, CSRF, upload checks (wrong type, corrupted file, real video), review, watchlist matching, CSV export, profile checks and Unicode plate text; all pass.
 
-#figure(
-  image("figures/dashboard_overview.jpg", width: 100%),
-  caption: [Dashboard: overview and live view.],
-) <fig:dash>
+#figure(image("figures/dashboard_overview.jpg", width: 100%), caption: [Dashboard.]) <fig:dash>
 
 = Limitations and Future Work
 
-- *Test data.* 14 short daytime videos from one site, Polish plates, mostly one vehicle at a time. Night, rain, heavy traffic and other countries' plates were not tested; the numbers above should not be read as general accuracy.
-- *Vehicles without a plate.* Vehicles passing sideways are recorded as unrecognized. Measuring vehicle detection fully would need every vehicle annotated in every video.
-- *Speed.* About 9 frames per second on a CPU for uploaded files (a 25 fps video takes 2--4.5 times its length). A GPU, or running vehicle detection less often, would be faster.
-- *Plate-less vehicles.* A vehicle that stands still at the frame edge, or whose type and colour change between photos, can be recorded twice; vans are not yet recognised as vans.
-- *Make and colour* are zero-shot guesses: colour is fooled by leaves or people in front of the car, and make is left empty when unsure. The MobileCLIP licence allows research use only.
-- *Security.* No user accounts; keep the server on the local machine or behind a protected network.
+- *Test data.* 14 short daytime videos from one site with Polish plates. Night, rain, heavy traffic and other countries were not tested; the numbers should not be read as general accuracy.
+- *Other scripts.* The application handles any Unicode plate text, but a model for another script still has to be trained and measured (see the training document).
+- *Speed.* About 8--11 frames per second on a CPU; a 20-second video takes about a minute. A GPU or a second worker would be faster.
+- *Vehicles without a plate* passing sideways are recorded as unrecognized; vans are rarely recognised; make and colour are zero-shot guesses and their model is research-only.
+- *Deployment* files are untested on this machine (no Docker).
 
 = Conclusion
 
-The system meets the complete workflow of the assignment: upload a traffic video, detect and track vehicles, detect and read plates, store records and photos, search and filter them in the dashboard, and export CSV. It adds live cameras and a whitelist/blacklist from the second phase. Reading each plate many times and voting, marking uncertain results for review, and merging duplicates make the records reliable on the test videos, and everything runs locally on a CPU with a small set of dependencies.
+The system covers the whole workflow of the assignment, from uploading a traffic video to searchable, exportable records with evidence photos, and adds live cameras, a watchlist and Google sign-in with admin approval. The recognition engine, the API and the dashboard are separate parts with clear interfaces, models are described by manifests and chosen by profile, so new models for other countries can be trained, installed, measured and switched to without changing code, and the same code runs on one computer with SQLite or on a server with PostgreSQL and object storage.

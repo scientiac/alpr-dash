@@ -2,38 +2,42 @@ A License Plate Number Recognition Dashboard
 
 ![preview](./image.png)
 
-[Documentation (PDF)](./docs/main.pdf)
+Documentation: [report (PDF)](./docs/main.pdf) · [training and swapping models (PDF)](./docs/training.pdf)
 
-Upload a traffic video (or connect a camera) and the system detects and tracks the
-vehicles, finds and reads their number plates, and stores searchable traffic records
-with photos of each plate and vehicle. Everything runs locally on the CPU.
-
-## Install
-
-Requirements: a 64-bit Linux, macOS or Windows computer, about 1 GB of disk space,
-and an internet connection for the first run (packages and models are downloaded once).
-
-1. Install [uv](https://docs.astral.sh/uv/):
-   `curl -LsSf https://astral.sh/uv/install.sh | sh`
-   (Windows: `powershell -c "irm https://astral.sh/uv/install.ps1 | iex"`)
-2. In the project folder, install Python 3.12 and the packages: `uv sync`
-
-No other system packages are needed (OpenCV includes FFmpeg; SQLite is part of Python).
-
-## Run
+Upload traffic videos or connect cameras; the system detects and tracks vehicles, reads
+their number plates and keeps searchable records with photos. Google sign-in, admin
+approval, swappable models for other countries and scripts.
 
 ```
-uv run license                  # start the dashboard at http://127.0.0.1:8000
-uv run license video.mp4        # ... and process a video right away
-uv run license --testset        # ... and process every video in src/testset
-uv run license rtsp://cam/1     # ... and add a live camera (or 0 for a webcam)
-uv run license --no-web a.mp4   # no dashboard: process, print the records, exit
-uv run license-eval             # measure accuracy and speed on the test set
+backend/    Django REST API + worker (Python)      frontend/  React + shadcn/ui (Vite)
+backend/anpr/  recognition engine (no web code)    models/    model store (model.yaml per model)
+testset/    test videos + ground truth             docs/      report and training guide
 ```
 
-The first start downloads the four models (about 280 MB). Then open the dashboard,
-go to **Upload** and drop a video (MP4, AVI, MOV, MKV, WebM).
+## Run locally
 
-Records, photos, uploads and processed videos are kept in `data/`
-(`data/plates.db` is the SQLite database). Delete that folder to start again.
-All settings are in `src/license/config.py`.
+Needs [uv](https://docs.astral.sh/uv/) and Node.js 20+. No GPU or other system packages.
+
+```
+cp .env.example .env        # set ADMIN_EMAILS; GOOGLE_CLIENT_ID, or keep DEV_LOGIN=1
+scripts/dev.sh              # API :8000, worker, frontend :5173
+```
+
+Open http://localhost:5173. Models (~280 MB) download on first use.
+
+```
+cd backend
+uv run python manage.py test                       # backend tests
+uv run python manage.py evaluate --videos 2        # accuracy and speed of the default profile
+```
+
+Add a camera with the URL `testset://` to play the test videos in a loop.
+
+## Deploy
+
+```
+cp .env.example .env        # DEBUG=0, SECRET_KEY, DOMAIN, POSTGRES_PASSWORD, ADMIN_EMAILS, GOOGLE_CLIENT_ID
+docker compose up -d --build
+```
+
+PostgreSQL, API, worker and Caddy (HTTPS); photos in a volume or S3 (`S3_*` settings).
