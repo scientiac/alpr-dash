@@ -155,6 +155,7 @@ JOB_FIELDS = ("id", "kind", "name", "size", "camera_id", "status", "progress", "
 def _job(j):
     d = {k: getattr(j, k) for k in JOB_FIELDS}
     d["profile"] = j.profile.name if j.profile_id else None
+    d["created_by"] = j.created_by.email if j.created_by_id else None
     d["records"] = getattr(j, "n_records", None)
     return d
 
@@ -194,7 +195,7 @@ def upload(request, file: File[UploadedFile], profile: Form[int | None] = None):
 
 @router.get("/jobs", tags=["jobs"])
 def list_jobs(request, limit: int = 50, kind: str = ""):
-    qs = Job.objects.select_related("profile").order_by("-id")
+    qs = Job.objects.select_related("profile", "created_by").order_by("-id")
     if kind:
         qs = qs.filter(kind=kind)
     return [_job(j) for j in qs.annotate(n_records=Count("records"))[:limit]]
@@ -208,9 +209,17 @@ def get_job(request, jid: int):
     return _job(j)
 
 
+def _own_job(request, jid):
+    """Members may manage their own uploads; admins may manage every job (and cameras)."""
+    j = _get(Job, jid)
+    if not request.user.is_staff and (j.kind != "upload" or j.created_by_id != request.user.id):
+        raise HttpError(403, "Only the uploader or an admin can change this job")
+    return j
+
+
 @router.post("/jobs/{jid}/cancel", tags=["jobs"])
 def cancel_job(request, jid: int):
-    j = _get(Job, jid)
+    j = _own_job(request, jid)
     if j.status == "queued":
         j.status, j.finished = "stopped", timezone.now()
     j.cancel_requested = True
@@ -222,7 +231,7 @@ def cancel_job(request, jid: int):
 
 @router.delete("/jobs/{jid}", tags=["jobs"])
 def delete_job(request, jid: int):
-    j = _get(Job, jid)
+    j = _own_job(request, jid)
     if j.status in ("queued", "processing"):
         raise HttpError(409, "Stop the job first")
     services.delete_files(j.output, j.source if j.kind == "upload" else "")
@@ -340,7 +349,7 @@ def add_watch(request, data: WatchIn):
     return {"ok": True}
 
 
-@router.delete("/watchlist/{wid}", tags=["watchlist"])
+@router.delete("/watchlist/{wid}", tags=["watchlist"], auth=admin_only)
 def delete_watch(request, wid: int):
     WatchEntry.objects.filter(id=wid).delete()
     return {"ok": True}

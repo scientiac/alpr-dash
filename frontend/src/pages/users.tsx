@@ -22,7 +22,7 @@ export function Users() {
   const pending = users.data?.filter((u) => u.status === "pending").length ?? 0
   return (
     <>
-      <PageHeader title="Users" description={pending ? `${pending} waiting for approval` : "Everyone who signed in with Google"} />
+      <PageHeader title="Users" description={`${pending ? `${pending} waiting for approval. ` : ""}Admins listed in ADMIN_EMAILS on the server stay admins at every sign-in.`} />
       <Card><CardContent>
         <Table><TableHeader><TableRow><TableHead>User</TableHead><TableHead>Status</TableHead><TableHead>Admin</TableHead><TableHead>Last sign-in</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{users.data?.map((u) => (

@@ -13,6 +13,7 @@ export interface Job {
   progress: number; frames: number; fps: number | null; duration: number | null; error: string; output: string
   live: { fps?: number; vehicles?: number; active?: { id: number; plate: string }[]; source?: string }
   created: string; started: string | null; finished: string | null; profile: string | null; records: number | null
+  created_by: string | null
 }
 export interface Camera { id: number; name: string; url: string; enabled: boolean; profile: string | null; profile_id: number | null; job: Job | null }
 export interface Profile { id: number; name: string; description: string; plate_detector: string; ocr: string; vehicle_detector: string; attributes: string; is_default: boolean }

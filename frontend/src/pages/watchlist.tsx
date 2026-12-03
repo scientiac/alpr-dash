@@ -9,11 +9,13 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Empty, PageHeader, WatchBadge } from "@/components/common"
+import { useAuth } from "@/auth"
 import { api, type WatchEntry } from "@/lib/api"
 import { dateTime, num } from "@/lib/format"
 
 export function Watchlist() {
   const qc = useQueryClient()
+  const { user } = useAuth()
   const [form, setForm] = useState({ plate: "", kind: "block", note: "" })
   const list = useQuery({ queryKey: ["watchlist"], queryFn: () => api<WatchEntry[]>("/watchlist") })
   const done = () => qc.invalidateQueries({ queryKey: ["watchlist"] })
@@ -21,7 +23,7 @@ export function Watchlist() {
   const del = useMutation({ mutationFn: (id: number) => api(`/watchlist/${id}`, { method: "DELETE" }), onSuccess: done })
   return (
     <>
-      <PageHeader title="Watchlist" description="Blacklisted plates raise an alert when they are recorded; whitelisted plates are marked" />
+      <PageHeader title="Watchlist" description="Blacklisted plates raise an alert when they are recorded. Everyone can add plates; only admins can remove them." />
       <Card>
         <CardHeader><CardTitle>Add a plate</CardTitle><CardDescription>Spaces and look-alike characters (O/0, I/1) are ignored when matching</CardDescription></CardHeader>
         <CardContent><form className="grid gap-2 sm:grid-cols-[1fr_10rem_2fr_auto]" onSubmit={(e) => { e.preventDefault(); add.mutate() }}>
@@ -40,7 +42,7 @@ export function Watchlist() {
                 <TableCell className="text-muted-foreground">{w.note}</TableCell>
                 <TableCell className="text-right tabular-nums">{w.seen ? <Link className="underline" to={`/records?q=${encodeURIComponent(w.plate)}`}>{num(w.seen)}</Link> : 0}</TableCell>
                 <TableCell>{w.last_seen ? dateTime(w.last_seen) : "never"}</TableCell>
-                <TableCell className="text-right"><Button size="icon" variant="ghost" aria-label="Remove" onClick={() => del.mutate(w.id)}><Trash2 /></Button></TableCell>
+                <TableCell className="text-right">{user?.is_admin && <Button size="icon" variant="ghost" aria-label="Remove" onClick={() => del.mutate(w.id)}><Trash2 /></Button>}</TableCell>
               </TableRow>))}</TableBody></Table>)}
       </CardContent></Card>
     </>

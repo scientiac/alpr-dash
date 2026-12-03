@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import traceback
+from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
@@ -142,8 +143,15 @@ def run_camera(cam, stop):
 class Command(BaseCommand):
     help = "Process uploaded videos and cameras"
 
-    def handle(self, *args, **opts):
-        n = Job.objects.filter(status="processing").update(
+    def add_arguments(self, parser):
+        parser.add_argument("--no-cameras", action="store_true",
+                            help="only process uploads (for extra workers; run cameras on one worker only)")
+
+    def handle(self, *args, no_cameras=False, **opts):
+        stale = Job.objects.filter(status="processing")
+        if no_cameras:                       # other workers may be running cameras
+            stale = stale.filter(kind="upload", started__lt=timezone.now() - timedelta(days=1))
+        n = stale.update(
             status="failed", error="Interrupted when the worker stopped", finished=timezone.now())
         if n:
             self.stdout.write(f"Marked {n} interrupted job(s) as failed")
@@ -158,7 +166,8 @@ class Command(BaseCommand):
                         self.stdout.write(f"Processing upload #{job.id}: {job.name}")
                         upload_thread = threading.Thread(target=run_upload, args=(job,), daemon=True)
                         upload_thread.start()
-                enabled = {c.id: c for c in Camera.objects.filter(enabled=True).select_related("profile", "created_by")}
+                enabled = {} if no_cameras else {
+                    c.id: c for c in Camera.objects.filter(enabled=True).select_related("profile", "created_by")}
                 for cid, (th, stop, url, prof) in list(cams.items()):
                     c = enabled.get(cid)
                     if not th.is_alive() or c is None or (c.url, c.profile_id) != (url, prof):

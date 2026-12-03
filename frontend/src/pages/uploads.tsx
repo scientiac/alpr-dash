@@ -10,11 +10,13 @@ import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Empty, JobBadge, PageHeader } from "@/components/common"
+import { useAuth } from "@/auth"
 import { api, media, upload, type Job, type Profile } from "@/lib/api"
 import { bytes, dateTime, videoTime } from "@/lib/format"
 
 export function Uploads() {
   const qc = useQueryClient()
+  const { user } = useAuth()
   const input = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
   const [busy, setBusy] = useState<{ name: string; p: number } | null>(null)
@@ -77,7 +79,7 @@ export function Uploads() {
               <TableBody>{jobs.data.map((j) => (
                 <TableRow key={j.id}>
                   <TableCell className="max-w-72"><div className="truncate font-medium">{j.name}</div>
-                    <div className="text-muted-foreground text-xs">{dateTime(j.created)} · {bytes(j.size)} · {j.profile}</div>
+                    <div className="text-muted-foreground text-xs">{dateTime(j.created)} · {bytes(j.size)} · {j.profile} · {j.created_by ?? "–"}</div>
                     {j.error && <div className={j.status === "failed" ? "text-destructive text-xs" : "text-muted-foreground text-xs"}>{j.error}</div>}</TableCell>
                   <TableCell><JobBadge status={j.status} /></TableCell>
                   <TableCell><Progress value={j.progress * 100} /><span className="text-muted-foreground text-xs">{Math.round(j.progress * 100)}%</span></TableCell>
@@ -86,7 +88,7 @@ export function Uploads() {
                   <TableCell className="text-right tabular-nums">{j.records ? <Link className="underline" to={`/records?job=${j.id}`}>{j.records}</Link> : 0}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     {j.output && <Button size="sm" variant="outline" onClick={() => setWatch(j)}><Film />Video</Button>}
-                    {["queued", "processing"].includes(j.status)
+                    {!(user?.is_admin || j.created_by === user?.email) ? null : ["queued", "processing"].includes(j.status)
                       ? <Button size="sm" variant="ghost" onClick={() => act.mutate({ id: j.id, what: "cancel" })}><X />Cancel</Button>
                       : <Button size="icon" variant="ghost" aria-label="Delete job" onClick={() => confirm("Delete this job and its videos? Records stay.") && act.mutate({ id: j.id, what: "delete" })}><Trash2 /></Button>}
                   </TableCell>

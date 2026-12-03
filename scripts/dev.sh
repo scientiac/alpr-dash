@@ -10,5 +10,5 @@ export DEBUG="${DEBUG:-1}"
 trap 'kill 0' EXIT INT TERM
 (cd backend && exec .venv/bin/python manage.py runserver 127.0.0.1:8000) &
 (cd backend && exec .venv/bin/python manage.py worker) &
-(cd frontend && exec npm run dev -- --host 127.0.0.1 --port 5173) &
+(cd frontend && exec npm run dev -- --host 127.0.0.1 --port 5173 --strictPort) &
 wait

@@ -51,6 +51,19 @@ class ApiTests(TestCase):
         self.assertEqual(self.client.get("/api/records").status_code, 200)
         self.assertEqual(self.client.get("/api/users").status_code, 401)      # not an admin
 
+    def test_members_manage_only_their_own_jobs(self):
+        self.sign_in("admin@example.com")
+        admins = Job.objects.create(name="a.mp4", source="", created_by=User.objects.get(email="admin@example.com"))
+        u = User.objects.create(username="m@example.com", email="m@example.com", status="active")
+        mine = Job.objects.create(name="m.mp4", source="", created_by=u)
+        self.client.logout()
+        self.sign_in("m@example.com")
+        self.assertEqual(self.call("post", f"/api/jobs/{admins.id}/cancel").status_code, 403)
+        self.assertEqual(self.call("post", f"/api/jobs/{mine.id}/cancel").status_code, 200)
+        self.call("post", "/api/watchlist", {"plate": "AB123", "kind": "block"})
+        self.assertEqual(self.call("delete", "/api/watchlist/1").status_code, 401)    # members add, admins remove
+        self.assertEqual(self.call("post", "/api/cameras", {"name": "c", "url": "0"}).status_code, 401)
+
     def test_csrf_required(self):
         self.client = Client(enforce_csrf_checks=True)
         self.sign_in("admin@example.com")
