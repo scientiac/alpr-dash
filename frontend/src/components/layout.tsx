@@ -2,13 +2,12 @@ import { useEffect, useRef } from "react"
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router"
 import { useQuery } from "@tanstack/react-query"
 import { useTheme } from "@/lib/theme"
-import { BarChart3, Boxes, Camera, LayoutDashboard, ListChecks, LogOut, Moon, ScanLine, ShieldAlert, Sun, Upload, Users } from "lucide-react"
+import { BarChart3, Boxes, Camera, ChevronsUpDown, LayoutDashboard, ListChecks, LogOut, Moon, ScanLine, ShieldAlert, Sun, Upload, Users } from "lucide-react"
 import { toast } from "sonner"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Separator } from "@/components/ui/separator"
-import { Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar } from "@/components/ui/sidebar"
 import { useAuth } from "@/auth"
 import { api, type RecordRow } from "@/lib/api"
 
@@ -55,39 +54,70 @@ function Alerts() {
   return null
 }
 
-export function Layout() {
+function UserMenu() {
   const { user, signOut } = useAuth()
   const { resolvedTheme, setTheme } = useTheme()
+  const { isMobile } = useSidebar()
+  return (
+    <SidebarMenu><SidebarMenuItem>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
+            <Avatar className="size-8 rounded-lg"><AvatarImage src={user?.picture} alt="" referrerPolicy="no-referrer" />
+              <AvatarFallback className="rounded-lg">{user?.name?.[0]?.toUpperCase()}</AvatarFallback></Avatar>
+            <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{user?.name}</span>
+              <span className="text-muted-foreground truncate text-xs">{user?.email}</span></div>
+            <ChevronsUpDown className="ml-auto size-4" />
+          </SidebarMenuButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side={isMobile ? "bottom" : "right"} align="end" sideOffset={6} className="w-60">
+          <DropdownMenuLabel className="font-normal">
+            <div className="font-medium">{user?.name}</div><div className="text-muted-foreground text-xs">{user?.email}</div>
+            <div className="text-muted-foreground mt-1 text-xs">{user?.is_admin ? "Admin" : "Member"}</div>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
+            {resolvedTheme === "dark" ? <Sun /> : <Moon />}{resolvedTheme === "dark" ? "Light theme" : "Dark theme"}</DropdownMenuItem>
+          <DropdownMenuItem onClick={signOut}><LogOut />Sign out</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </SidebarMenuItem></SidebarMenu>
+  )
+}
+
+export function Layout() {
+  const { user } = useAuth()
+  const { pathname } = useLocation()
+  const { resolvedTheme, setTheme } = useTheme()
+  const page = [...MAIN, ...ADMIN].find((i) => (i.to === "/" ? pathname === "/" : pathname.startsWith(i.to)))
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon">
-        <SidebarHeader>
-          <div className="flex items-center gap-2 px-1 py-1.5">
-            <div className="bg-primary text-primary-foreground flex size-8 shrink-0 items-center justify-center rounded-lg"><ScanLine className="size-4" /></div>
-            <div className="grid text-sm leading-tight group-data-[collapsible=icon]:hidden"><span className="font-semibold">Plate Recognition</span><span className="text-muted-foreground text-xs">Traffic records</span></div>
-          </div>
+        <SidebarHeader className="h-14 justify-center border-b">
+          <SidebarMenu><SidebarMenuItem>
+            <SidebarMenuButton asChild tooltip="Plate Recognition" className="h-10 group-data-[collapsible=icon]:p-0!">
+              <NavLink to="/">
+                <div className="bg-primary text-primary-foreground flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg"><ScanLine className="size-4" /></div>
+                <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">Plate Recognition</span>
+                  <span className="text-muted-foreground truncate text-xs">Traffic records</span></div>
+              </NavLink>
+            </SidebarMenuButton>
+          </SidebarMenuItem></SidebarMenu>
         </SidebarHeader>
         <SidebarContent><Nav items={MAIN} label="Monitor" />{user?.is_admin && <Nav items={ADMIN} label="Admin" />}</SidebarContent>
+        <SidebarFooter className="border-t"><UserMenu /></SidebarFooter>
+        <SidebarRail />
       </Sidebar>
-      <SidebarInset>
-        <header className="bg-background/80 sticky top-0 z-20 flex h-14 items-center gap-2 border-b px-4 backdrop-blur">
-          <SidebarTrigger /><Separator orientation="vertical" className="mr-1 h-5" />
+      <SidebarInset className="min-w-0">
+        <header className="bg-background/80 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-4 backdrop-blur">
+          <SidebarTrigger className="-ml-1" />
+          <span className="ml-1 text-sm font-medium">{page?.label}</span>
           <div className="flex-1" />
           <Button variant="ghost" size="icon" aria-label="Toggle theme" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
             {resolvedTheme === "dark" ? <Sun /> : <Moon />}
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="rounded-full" aria-label="Account">
-              <Avatar className="size-8"><AvatarImage src={user?.picture} /><AvatarFallback>{user?.name?.[0]?.toUpperCase()}</AvatarFallback></Avatar>
-            </Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel className="font-normal"><div className="font-medium">{user?.name}</div><div className="text-muted-foreground text-xs">{user?.email}</div></DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={signOut}><LogOut />Sign out</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </header>
-        <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6"><Outlet /></main>
+        <main className="mx-auto flex w-full max-w-7xl min-w-0 flex-1 flex-col gap-6 p-4 md:p-6"><Outlet /></main>
       </SidebarInset>
       <Alerts />
     </SidebarProvider>

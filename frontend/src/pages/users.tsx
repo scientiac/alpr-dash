@@ -27,7 +27,7 @@ export function Users() {
         <Table><TableHeader><TableRow><TableHead>User</TableHead><TableHead>Status</TableHead><TableHead>Admin</TableHead><TableHead>Last sign-in</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{users.data?.map((u) => (
             <TableRow key={u.id}>
-              <TableCell><div className="flex items-center gap-3"><Avatar className="size-8"><AvatarImage src={u.picture} /><AvatarFallback>{u.name[0]?.toUpperCase()}</AvatarFallback></Avatar>
+              <TableCell><div className="flex items-center gap-3"><Avatar className="size-8"><AvatarImage src={u.picture} alt="" referrerPolicy="no-referrer" /><AvatarFallback>{u.name[0]?.toUpperCase()}</AvatarFallback></Avatar>
                 <div><div className="font-medium">{u.name}</div><div className="text-muted-foreground text-xs">{u.email}</div></div></div></TableCell>
               <TableCell><Badge variant={u.status === "active" ? "secondary" : u.status === "pending" ? "outline" : "destructive"}>{u.status}</Badge></TableCell>
               <TableCell><Switch checked={u.is_admin} disabled={u.id === me?.id} onCheckedChange={(v) => change.mutate({ id: u.id, is_admin: v })} aria-label="Admin" /></TableCell>
