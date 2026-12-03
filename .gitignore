@@ -14,3 +14,6 @@ data/
 # Model weights (download or install them; see docs/training.pdf)
 models/**/*.onnx
 models/**/*.bin
+
+# Local test videos (not shared; ground_truth.csv stays tracked)
+testset/nepali/*.mp4
