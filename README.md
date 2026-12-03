@@ -11,7 +11,8 @@ approval, swappable models for other countries and scripts.
 ```
 backend/    Django REST API + worker (Python)      frontend/  React + shadcn/ui (Vite)
 backend/anpr/  recognition engine (no web code)    models/    model store (model.yaml per model)
-testset/    test videos + ground truth             docs/      report and training guide
+testset/    test videos + ground truth             docs/      report and guides
+training/   notebook + scripts to train models on a free GPU (Colab / Kaggle)
 ```
 
 ## Run locally
@@ -33,6 +34,12 @@ uv run python manage.py evaluate --videos 2        # accuracy and speed of the d
 ```
 
 Add a camera with the URL `testset://` to play the test videos in a loop.
+
+## Train models (no GPU needed)
+
+Open `training/train_nepali.ipynb` in Google Colab or Kaggle and run it; it trains a
+Nepali plate OCR (and optionally a detector) and gives you zip files to install on the
+Models page. Step by step: [training guide](./docs/training.pdf).
 
 ## Deploy
 
