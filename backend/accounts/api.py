@@ -112,6 +112,8 @@ def change_user(request, uid: int, data: UserIn):
         raise HttpError(404, "User not found")
     if u == request.user and (data.status not in (None, User.ACTIVE) or data.is_admin is False):
         raise HttpError(400, "You cannot remove your own access")
+    if u.owner and (data.status not in (None, User.ACTIVE) or data.is_admin is False):
+        raise HttpError(400, "This owner account is set during installation and cannot be changed here")
     if data.status:
         if data.status not in (User.PENDING, User.ACTIVE, User.DISABLED):
             raise HttpError(400, "Unknown status")

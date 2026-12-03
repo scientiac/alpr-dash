@@ -79,6 +79,10 @@ SESSION_COOKIE_SAMESITE = CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_HSTS_SECONDS = int(env("HSTS_SECONDS", "0"))   # e.g. 31536000 once HTTPS works on the domain
+SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+# Caddy (or another proxy) redirects HTTP to HTTPS before requests reach Django
+SILENCED_SYSTEM_CHECKS = ["security.W008"] + ([] if SECURE_HSTS_SECONDS else ["security.W004"])
 X_FRAME_OPTIONS = "DENY"
 
 def _system_tz():
@@ -92,4 +96,6 @@ LANGUAGE_CODE, TIME_ZONE, USE_I18N, USE_TZ = "en-us", env("TIME_ZONE") or _syste
 LOGGING = {"version": 1, "disable_existing_loggers": False,
            "handlers": {"console": {"class": "logging.StreamHandler"}},
            "root": {"handlers": ["console"], "level": "INFO"},
-           "loggers": {"django.server": {"level": "WARNING"}}}
+           "loggers": {"django.server": {"level": "WARNING"}, "httpx": {"level": "WARNING"},
+                       "huggingface_hub": {"level": "WARNING"}, "open_image_models": {"level": "WARNING"},
+                       "fast_plate_ocr": {"level": "WARNING"}}}

@@ -17,7 +17,13 @@ class User(AbstractUser):
     def approved(self):
         return self.is_active and self.status == self.ACTIVE
 
+    @property
+    def owner(self):
+        """Admin set by the deployment (ADMIN_EMAILS); cannot be changed in the app."""
+        from django.conf import settings
+        return self.email.lower() in settings.ADMIN_EMAILS
+
     def public(self):
-        return {"id": self.id, "email": self.email, "name": self.get_full_name() or self.email,
+        return {"owner": self.owner, "id": self.id, "email": self.email, "name": self.get_full_name() or self.email,
                 "picture": self.picture, "status": self.status, "is_admin": self.is_staff,
                 "joined": self.date_joined, "last_login": self.last_login}
