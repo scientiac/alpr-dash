@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { PageHeader } from "@/components/common"
+import { Help, WithHelp } from "@/components/help"
 import { api, upload, type ModelInfo, type Profile } from "@/lib/api"
 
 const KINDS = [["plate_detector", "Plate detector"], ["ocr", "OCR"], ["vehicle_detector", "Vehicle detector"], ["vehicle_attributes", "Colour / make (optional)"]] as const
@@ -29,7 +30,7 @@ export function Models() {
   const done = () => qc.invalidateQueries()
   const fail = (e: Error) => toast.error(e.message)
   const save = useMutation({ mutationFn: (d: Draft) => d.id ? api(`/profiles/${d.id}`, { method: "PUT", json: d }) : api("/profiles", { json: d }),
-    onSuccess: () => { setDraft(null); done(); toast.success("Profile saved") }, onError: fail })
+    onSuccess: () => { setDraft(null); done() }, onError: fail })
   const delProfile = useMutation({ mutationFn: (id: number) => api(`/profiles/${id}`, { method: "DELETE" }), onSuccess: done, onError: fail })
   const delModel = useMutation({ mutationFn: (slug: string) => api(`/models/${slug}`, { method: "DELETE" }), onSuccess: done, onError: fail })
   async function install(e: React.FormEvent) {
@@ -43,11 +44,11 @@ export function Models() {
   const of = (kind: string) => models.data?.filter((m) => m.kind === kind) ?? []
   return (
     <>
-      <PageHeader title="Models" description="Swap and test models without changing code; see docs/training for training new ones">
+      <PageHeader title="Models" description="Choose and compare the recognition models" help="models">
         <Button onClick={() => setDraft({ ...blank })}><Plus />New profile</Button>
       </PageHeader>
       <Card>
-        <CardHeader><CardTitle>Profiles</CardTitle><CardDescription>A profile is the set of models used together, e.g. one per country or script. Pick one per upload or camera.</CardDescription></CardHeader>
+        <CardHeader><CardTitle><WithHelp id="models.profiles">Profiles</WithHelp></CardTitle><CardDescription>Sets of models used together, e.g. one per country</CardDescription></CardHeader>
         <CardContent><Table><TableHeader><TableRow><TableHead>Profile</TableHead>{KINDS.map(([, l]) => <TableHead key={l}>{l}</TableHead>)}<TableHead /></TableRow></TableHeader>
           <TableBody>{profiles.data?.map((p) => (
             <TableRow key={p.id}>
@@ -59,7 +60,7 @@ export function Models() {
             </TableRow>))}</TableBody></Table></CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle>Installed models</CardTitle><CardDescription>Each model is a folder with a model.yaml in the model store</CardDescription></CardHeader>
+        <CardHeader><CardTitle><WithHelp id="models.kinds">Installed models</WithHelp></CardTitle><CardDescription>Models available to profiles</CardDescription></CardHeader>
         <CardContent className="grid gap-4">
           <Table><TableHeader><TableRow><TableHead>Model</TableHead><TableHead>Kind</TableHead><TableHead>Language</TableHead><TableHead>Licence</TableHead><TableHead>Used by</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>{models.data?.map((m) => (
@@ -72,13 +73,13 @@ export function Models() {
               </TableRow>))}</TableBody></Table>
           <form onSubmit={install} className="grid gap-2 border-t pt-4 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
             <div className="grid gap-1.5"><Label htmlFor="slug">New model name</Label><Input id="slug" required placeholder="ocr-devanagari-v1" value={pkg.slug} onChange={(e) => setPkg({ ...pkg, slug: e.target.value })} /></div>
-            <div className="grid gap-1.5"><Label htmlFor="pkg">Model package (.zip with model.yaml)</Label><Input id="pkg" type="file" accept=".zip" required onChange={(e) => setPkg({ ...pkg, file: e.target.files?.[0] ?? null })} /></div>
+            <div className="grid gap-1.5"><Label htmlFor="pkg" className="gap-1.5">Model package (.zip)<Help id="models.install" /></Label><Input id="pkg" type="file" accept=".zip" required onChange={(e) => setPkg({ ...pkg, file: e.target.files?.[0] ?? null })} /></div>
             <Button type="submit" disabled={pkg.p !== null}><Upload />{pkg.p !== null ? `${Math.round(pkg.p * 100)}%` : "Install"}</Button>
           </form>
         </CardContent>
       </Card>
       <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
-        <DialogContent><DialogHeader><DialogTitle>{draft?.id ? "Edit profile" : "New profile"}</DialogTitle><DialogDescription>Choose one model of each kind</DialogDescription></DialogHeader>
+        <DialogContent><DialogHeader><DialogTitle>{draft?.id ? "Edit profile" : "New profile"}</DialogTitle><DialogDescription>Choose one model of each kind <Help id="models.kinds" /></DialogDescription></DialogHeader>
           {draft && (<form id="profile" className="grid gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(draft) }}>
             <div className="grid gap-1.5"><Label htmlFor="pname">Name</Label><Input id="pname" required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></div>
             <div className="grid gap-1.5"><Label htmlFor="pdesc">Description</Label><Input id="pdesc" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></div>

@@ -13,7 +13,7 @@ const client = new QueryClient({ defaultOptions: { queries: { staleTime: 2000, r
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
       <QueryClientProvider client={client}>
-        <TooltipProvider><AuthProvider><App /></AuthProvider></TooltipProvider>
+        <TooltipProvider delayDuration={250}><AuthProvider><App /></AuthProvider></TooltipProvider>
         <Toaster richColors position="top-right" />
       </QueryClientProvider>
   </StrictMode>,

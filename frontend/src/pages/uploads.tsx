@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Empty, JobBadge, PageHeader } from "@/components/common"
 import { useAuth } from "@/auth"
+import { Help, WithHelp } from "@/components/help"
 import { api, media, upload, type Job, type Profile } from "@/lib/api"
 import { bytes, dateTime, videoTime } from "@/lib/format"
 
@@ -52,7 +53,8 @@ export function Uploads() {
 
   return (
     <>
-      <PageHeader title="Uploads" description="Upload traffic videos; they are processed one at a time, in order">
+      <PageHeader title="Uploads" description="Upload recorded traffic videos for processing" help="uploads">
+        <Help id="uploads.profile" />
         <Select value={profile} onValueChange={setProfile}>
           <SelectTrigger className="w-64"><SelectValue placeholder="Model profile: default" /></SelectTrigger>
           <SelectContent>{profiles.data?.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.name}{p.is_default ? " (default)" : ""}</SelectItem>)}</SelectContent>
@@ -64,18 +66,18 @@ export function Uploads() {
         <CardContent className="flex flex-col items-center gap-3 py-6 text-center">
           {busy ? (<div className="grid w-full max-w-md gap-2 text-sm"><div className="truncate">{busy.name} — {busy.p < 1 ? `uploading ${Math.round(busy.p * 100)}%` : "checking the video…"}</div><Progress value={busy.p * 100} /></div>) : (<>
             <UploadIcon className="text-muted-foreground size-7" />
-            <div><div className="font-medium">Drop traffic videos here</div>
+            <div><div className="flex items-center justify-center gap-1.5 font-medium">Drop traffic videos here<Help id="uploads.drop" /></div>
               <div className="text-muted-foreground text-sm">{cfg.data?.video_exts.map((e) => e.slice(1).toUpperCase()).join(", ")} · up to {cfg.data?.max_upload_mb} MB</div></div>
             <Button onClick={() => input.current?.click()}>Choose files</Button></>)}
           <input ref={input} type="file" multiple hidden accept={cfg.data?.video_exts.join(",")} onChange={(e) => { if (e.target.files) send(e.target.files); e.target.value = "" }} />
         </CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle>Processing results</CardTitle><CardDescription>Progress, speed and the annotated video of each upload</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Processing results</CardTitle><CardDescription>Progress of each upload; open its records or the <WithHelp id="jobs.video">annotated video</WithHelp></CardDescription></CardHeader>
         <CardContent>
           {!jobs.data?.length ? <Empty>No uploads yet</Empty> : (
             <Table><TableHeader><TableRow><TableHead>Video</TableHead><TableHead>Status</TableHead><TableHead className="w-40">Progress</TableHead>
-              <TableHead className="text-right">Speed</TableHead><TableHead className="text-right">Length</TableHead><TableHead className="text-right">Records</TableHead><TableHead /></TableRow></TableHeader>
+              <TableHead className="text-right"><WithHelp id="jobs.speed">Speed</WithHelp></TableHead><TableHead className="text-right">Length</TableHead><TableHead className="text-right">Records</TableHead><TableHead /></TableRow></TableHeader>
               <TableBody>{jobs.data.map((j) => (
                 <TableRow key={j.id}>
                   <TableCell className="max-w-72"><div className="truncate font-medium">{j.name}</div>

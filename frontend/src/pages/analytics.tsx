@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Empty, PageHeader, StatCard, TypeBars } from "@/components/common"
+import { WithHelp } from "@/components/help"
 import { api, qs, type Stats, type Trend } from "@/lib/api"
 import { cap, num, TYPES, typeColor } from "@/lib/format"
 
@@ -35,7 +36,7 @@ export function Analytics() {
   const statusData = status.map(([k, l, c]) => ({ k, l, n: s?.status[k] ?? 0, fill: c }))
   return (
     <>
-      <PageHeader title="Analytics" description="Vehicle counts, recognition quality and traffic over time">
+      <PageHeader title="Analytics" description="Vehicle counts, recognition quality and traffic over time" help="analytics">
         <Select value={f.source || ALL} onValueChange={(v) => setF({ ...f, source: v === ALL ? "" : v })}>
           <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value={ALL}>All sources</SelectItem>{sources.data?.map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent></Select>
@@ -45,9 +46,9 @@ export function Analytics() {
       </PageHeader>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Vehicles" value={num(s?.total)} hint={`${num(s?.unique_plates)} different plates`} />
-        <StatCard label="Plates read" value={`${s?.read_rate ?? 0}%`} hint="recognized or requiring review" />
-        <StatCard label="Average confidence" value={`${s?.avg_confidence ?? 0}%`} hint="of plates read" />
-        <StatCard label="Processing speed" value={perf.data?.avg_fps ? `${perf.data.avg_fps} fps` : "–"} hint="average of recent uploads" />
+        <StatCard label="Plates read" help="analytics.read" value={`${s?.read_rate ?? 0}%`} hint="recognized or requiring review" />
+        <StatCard label="Average confidence" help="analytics.confidence" value={`${s?.avg_confidence ?? 0}%`} hint="of plates read" />
+        <StatCard label="Processing speed" help="analytics.speed" value={perf.data?.avg_fps ? `${perf.data.avg_fps} fps` : "–"} hint="average of recent uploads" />
       </div>
       <Card>
         <CardHeader><CardTitle>Traffic over time</CardTitle><CardDescription>Vehicles per {t?.bucket ?? "hour"}, by type</CardDescription></CardHeader>
@@ -73,7 +74,7 @@ export function Analytics() {
               <Bar dataKey="n" fill="var(--color-n)" radius={[3, 3, 0, 0]} /></BarChart></ChartContainer></CardContent></Card>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card><CardHeader><CardTitle>Model profiles</CardTitle><CardDescription>Compare recognition quality between model sets</CardDescription></CardHeader>
+        <Card><CardHeader><CardTitle><WithHelp id="analytics.profiles">Model profiles</WithHelp></CardTitle><CardDescription>Compare recognition quality between model sets</CardDescription></CardHeader>
           <CardContent><Table><TableHeader><TableRow><TableHead>Profile</TableHead><TableHead className="text-right">Records</TableHead><TableHead className="text-right">Read</TableHead><TableHead className="text-right">Avg. confidence</TableHead></TableRow></TableHeader>
             <TableBody>{Object.entries(s?.profiles ?? {}).map(([p, v]) => (
               <TableRow key={p}><TableCell>{p}</TableCell><TableCell className="text-right tabular-nums">{num(v.n)}</TableCell>

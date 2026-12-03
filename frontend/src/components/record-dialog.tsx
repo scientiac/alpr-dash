@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatusBadge, TypeLabel, WatchBadge } from "@/components/common"
 import { useAuth } from "@/auth"
+import { Help } from "@/components/help"
 import { api, media, type RecordRow } from "@/lib/api"
 import { cap, dateTime, videoTime } from "@/lib/format"
 
@@ -16,17 +17,20 @@ export function RecordDialog({ id, onClose }: { id: number | null; onClose: () =
   const qc = useQueryClient()
   const { user } = useAuth()
   const { data: r } = useQuery({ queryKey: ["record", id], enabled: id != null, queryFn: () => api<RecordRow>(`/records/${id}`) })
-  const [plate, setPlate] = useState("")
-  const [status, setStatus] = useState("")
-  useEffect(() => { if (r) { setPlate(r.plate); setStatus(r.status) } }, [r])
-  const done = (msg: string) => { toast.success(msg); qc.invalidateQueries() }
+  const [edit, setEdit] = useState<{ id: number; plate: string; status: string } | null>(null)
+  const mine = edit && r && edit.id === r.id ? edit : null      // unsaved changes to this record
+  const plate = mine ? mine.plate : r?.plate ?? ""
+  const status = mine ? mine.status : r?.status ?? ""
+  const setPlate = (v: string) => r && setEdit({ id: r.id, plate: v, status })
+  const setStatus = (v: string) => r && setEdit({ id: r.id, plate, status: v })
+  const done = () => { qc.invalidateQueries() }
   const fail = (e: Error) => toast.error(e.message)
-  const save = useMutation({ mutationFn: () => api(`/records/${id}`, { method: "PATCH", json: { plate, status } }), onSuccess: () => done("Review saved"), onError: fail })
-  const list = useMutation({ mutationFn: (kind: string) => api("/watchlist", { json: { plate: r!.plate, kind } }), onSuccess: () => done("Watchlist updated"), onError: fail })
-  const del = useMutation({ mutationFn: () => api(`/records/${id}`, { method: "DELETE" }), onSuccess: () => { done("Record deleted"); onClose() }, onError: fail })
+  const save = useMutation({ mutationFn: () => api(`/records/${id}`, { method: "PATCH", json: { plate, status } }), onSuccess: () => { done(); onClose() }, onError: fail })
+  const list = useMutation({ mutationFn: (kind: string) => api("/watchlist", { json: { plate: r!.plate, kind } }), onSuccess: done, onError: fail })
+  const del = useMutation({ mutationFn: () => api(`/records/${id}`, { method: "DELETE" }), onSuccess: () => { done(); onClose() }, onError: fail })
   const rows: [string, React.ReactNode][] = r ? [
     ["Date and time", dateTime(r.time)], ["Video time", videoTime(r.video_time)], ["Source", r.source],
-    ["Vehicle type", <TypeLabel type={r.vehicle_type} />], ["Tracking ID", r.track_id ? `#${r.track_id}` : "–"],
+    ["Vehicle type", <TypeLabel key="type" type={r.vehicle_type} />], ["Tracking ID", r.track_id ? `#${r.track_id}` : "–"],
     ["Colour / make", [cap(r.colour), r.make].filter(Boolean).join(" · ") || "–"],
     ["Direction", r.direction === "in" ? "Incoming" : r.direction === "out" ? "Outgoing" : "–"],
     ["Confidence", r.plate ? `${r.confidence}% (${r.readings} readings)` : "–"],
@@ -62,8 +66,9 @@ export function RecordDialog({ id, onClose }: { id: number | null; onClose: () =
               <Select value={status} onValueChange={setStatus}><SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="recognized">Recognized</SelectItem><SelectItem value="review">Requires review</SelectItem><SelectItem value="unrecognized">Unrecognized</SelectItem></SelectContent>
               </Select></div>
-            <Button type="submit" disabled={save.isPending}>Save review</Button>
+            <Button type="submit" disabled={save.isPending}>Save review</Button><Help id="record.review" className="self-center" />
             <div className="flex-1" />
+            <Help id="record.lists" className="self-center" />
             <Button type="button" variant="outline" disabled={!r.plate} onClick={() => list.mutate("block")}>Blacklist</Button>
             <Button type="button" variant="outline" disabled={!r.plate} onClick={() => list.mutate("allow")}>Whitelist</Button>
             {user?.is_admin && <Button type="button" variant="destructive" onClick={() => confirm("Delete this record and its photos?") && del.mutate()}>Delete</Button>}

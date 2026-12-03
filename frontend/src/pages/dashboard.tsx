@@ -21,14 +21,14 @@ export function Dashboard() {
   const st = s?.status ?? {}
   return (
     <>
-      <PageHeader title="Dashboard" description="What has been recorded and what is running now">
+      <PageHeader title="Dashboard" description="What has been recorded and what is running now" help="dashboard">
         <Button asChild><Link to="/uploads">Upload video</Link></Button>
       </PageHeader>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Vehicle records" icon={ListChecks} value={num(s?.total)} hint={`${num(s?.unique_plates)} different plates`} />
-        <StatCard label="Recognized" icon={CheckCircle2} value={num(st.recognized)} hint={`${s?.read_rate ?? 0}% read · avg. ${s?.avg_confidence ?? 0}% confidence`} />
-        <StatCard label="Requires review" icon={AlertTriangle} value={num(st.review)} hint={<Link className="underline" to="/records?status=review">Check them</Link>} />
-        <StatCard label="Unreadable plates" icon={CircleX} value={num(st.unrecognized)} hint="Plate not found or not readable" />
+        <StatCard label="Vehicle records" help="stat.records" icon={ListChecks} value={num(s?.total)} hint={`${num(s?.unique_plates)} different plates`} />
+        <StatCard label="Recognized" help="stat.recognized" icon={CheckCircle2} value={num(st.recognized)} hint={`${s?.read_rate ?? 0}% read · avg. ${s?.avg_confidence ?? 0}% confidence`} />
+        <StatCard label="Requires review" help="stat.review" icon={AlertTriangle} value={num(st.review)} hint={<Link className="underline" to="/records?status=review">Check them</Link>} />
+        <StatCard label="Unreadable plates" help="stat.unreadable" icon={CircleX} value={num(st.unrecognized)} hint="Plate not found or not readable" />
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { Empty, PageHeader } from "@/components/common"
 import { LiveView } from "@/components/live-view"
+import { Help, WithHelp } from "@/components/help"
 import { useAuth } from "@/auth"
 import { api, type Camera, type Job, type Profile } from "@/lib/api"
 import { num } from "@/lib/format"
@@ -35,7 +36,7 @@ export function Live() {
   })
   return (
     <>
-      <PageHeader title="Live" description="Watch processing as it happens and manage cameras">
+      <PageHeader title="Live" description="Watch processing as it happens" help="live">
         <Select value={job ? String(job.id) : ""} onValueChange={setPick} disabled={!run.length}>
           <SelectTrigger className="w-72"><SelectValue placeholder="Nothing running" /></SelectTrigger>
           <SelectContent>{run.map((j) => <SelectItem key={j.id} value={String(j.id)}>{j.name}{j.kind === "camera" ? " (camera)" : ""}</SelectItem>)}</SelectContent>
@@ -58,7 +59,7 @@ export function Live() {
           </CardContent></Card>
       </div>
       <Card>
-        <CardHeader><CardTitle>Cameras</CardTitle><CardDescription>RTSP/HTTP streams, a webcam number (0), or testset:// to loop the test videos</CardDescription></CardHeader>
+        <CardHeader><CardTitle><WithHelp id="live.cameras">Cameras</WithHelp></CardTitle><CardDescription>Switch a camera on to process it continuously</CardDescription></CardHeader>
         <CardContent className="grid gap-4">
           {!cams.data?.length ? <Empty>No cameras yet</Empty> : cams.data.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
@@ -70,9 +71,9 @@ export function Live() {
           {user?.is_admin && (
             <form className="grid gap-2 sm:grid-cols-[1fr_2fr_1fr_auto]" onSubmit={(e) => { e.preventDefault(); add.mutate() }}>
               <Input required placeholder="Name, e.g. Gate 1" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              <Input required placeholder="rtsp://… , 0 , or testset://" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
+              <div className="relative"><Input required className="pr-8" placeholder="Stream address, e.g. rtsp://…" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} /><Help id="live.url" className="absolute top-2.5 right-2.5" /></div>
               <Select value={form.profile} onValueChange={(v) => setForm({ ...form, profile: v })}>
-                <SelectTrigger><SelectValue placeholder="Default profile" /></SelectTrigger>
+                <SelectTrigger aria-label="Model profile"><SelectValue placeholder="Default model profile" /></SelectTrigger>
                 <SelectContent>{profiles.data?.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}</SelectContent>
               </Select>
               <Button type="submit" disabled={add.isPending}>Add camera</Button>

@@ -23,19 +23,20 @@ export function Login() {
       <CardHeader className="items-center text-center">
         <div className="bg-primary text-primary-foreground mx-auto mb-2 flex size-10 items-center justify-center rounded-xl"><ScanLine className="size-5" /></div>
         <CardTitle className="text-xl">Plate Recognition</CardTitle>
-        <CardDescription>Sign in with your Google account</CardDescription>
+        <CardDescription>Sign in with your Google account to continue</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-center gap-4">
         {data?.google_client_id
           ? <GoogleButton clientId={data.google_client_id} onDone={refresh} onError={setError} />
-          : data && !data.dev_login && <p className="text-muted-foreground text-center text-sm">Google sign-in is not configured. Set GOOGLE_CLIENT_ID on the server.</p>}
+          : data && !data.dev_login && <p className="text-muted-foreground text-center text-sm">Sign-in is not available right now. Please contact your administrator.</p>}
         {data?.dev_login && (
           <form className="flex w-full flex-col gap-2 border-t pt-4" onSubmit={(e) => { e.preventDefault(); api("/auth/dev", { json: { email } }).then(refresh, (x) => setError(x.message)) }}>
-            <p className="text-muted-foreground text-xs">Local development sign-in (DEV_LOGIN=1)</p>
+            <p className="text-muted-foreground text-xs">Developer sign-in (this computer only)</p>
             <Input type="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
             <Button type="submit" variant="secondary">Continue</Button>
           </form>)}
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+        <p className="text-muted-foreground text-center text-xs leading-relaxed">New accounts are reviewed by an administrator before they can see any data.</p>
       </CardContent>
     </Shell>
   )

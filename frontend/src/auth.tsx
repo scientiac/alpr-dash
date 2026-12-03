@@ -33,7 +33,9 @@ let onCredential: (credential: string) => void = () => {}
 /** The official "Sign in with Google" button (Google Identity Services). */
 export function GoogleButton({ clientId, onDone, onError }: { clientId: string; onDone: () => void; onError: (m: string) => void }) {
   const el = useRef<HTMLDivElement>(null)
-  onCredential = (credential) => { api("/auth/google", { json: { credential } }).then(onDone, (e) => onError(e.message)) }
+  useEffect(() => {
+    onCredential = (credential) => { api("/auth/google", { json: { credential } }).then(onDone, (e) => onError(e.message)) }
+  }, [onDone, onError])
   useEffect(() => {
     const render = () => {
       if (initialised !== clientId) {        // initialise once (React runs effects twice in development)

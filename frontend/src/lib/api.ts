@@ -1,7 +1,7 @@
 // Typed client for the Django API. Writes send the CSRF token from the cookie.
 
 export type Status = "recognized" | "review" | "unrecognized"
-export interface User { id: number; email: string; name: string; picture: string; status: "pending" | "active" | "disabled"; is_admin: boolean; joined: string; last_login: string | null }
+export interface User { id: number; owner: boolean; email: string; name: string; picture: string; status: "pending" | "active" | "disabled"; is_admin: boolean; joined: string; last_login: string | null }
 export interface RecordRow {
   id: number; time: string; video_time: number | null; source: string; job_id: number | null; track_id: number | null
   plate: string; confidence: number; readings: number; status: Status; direction: string; vehicle_type: string

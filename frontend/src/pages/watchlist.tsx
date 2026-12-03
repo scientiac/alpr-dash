@@ -23,7 +23,7 @@ export function Watchlist() {
   const del = useMutation({ mutationFn: (id: number) => api(`/watchlist/${id}`, { method: "DELETE" }), onSuccess: done })
   return (
     <>
-      <PageHeader title="Watchlist" description="Blacklisted plates raise an alert when they are recorded. Everyone can add plates; only admins can remove them." />
+      <PageHeader title="Watchlist" description="Be alerted when a blacklisted plate is recorded" help="watchlist" />
       <Card>
         <CardHeader><CardTitle>Add a plate</CardTitle><CardDescription>Spaces and look-alike characters (O/0, I/1) are ignored when matching</CardDescription></CardHeader>
         <CardContent><form className="grid gap-2 sm:grid-cols-[1fr_10rem_2fr_auto]" onSubmit={(e) => { e.preventDefault(); add.mutate() }}>

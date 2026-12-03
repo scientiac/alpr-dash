@@ -3,6 +3,8 @@ import { AlertTriangle, CheckCircle2, CircleX } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { cap, num, TYPES, typeColor } from "@/lib/format"
+import { Help } from "@/components/help"
+import type { HelpId } from "@/lib/help"
 import type { Status } from "@/lib/api"
 
 const STATUS = {
@@ -29,20 +31,20 @@ export function TypeLabel({ type }: { type: string }) {
   return <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: typeColor(type) }} />{cap(type || "unknown")}</span>
 }
 
-export function PageHeader({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
+export function PageHeader({ title, description, help, children }: { title: string; description?: string; help?: HelpId; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
-      <div><h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <div><h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">{title}{help && <Help id={help} side="right" />}</h1>
         {description && <p className="text-muted-foreground text-sm">{description}</p>}</div>
       <div className="flex flex-wrap items-center gap-2">{children}</div>
     </div>
   )
 }
 
-export function StatCard({ label, value, hint, icon: Icon }: { label: string; value: ReactNode; hint?: ReactNode; icon?: typeof CheckCircle2 }) {
+export function StatCard({ label, value, hint, icon: Icon, help }: { label: string; value: ReactNode; hint?: ReactNode; icon?: typeof CheckCircle2; help?: HelpId }) {
   return (
     <Card className="gap-1">
-      <CardHeader><CardDescription className="flex items-center gap-1.5">{Icon && <Icon className="size-4" />}{label}</CardDescription>
+      <CardHeader><CardDescription className="flex items-center gap-1.5">{Icon && <Icon className="size-4" />}{label}{help && <Help id={help} className="ml-auto" />}</CardDescription>
         <CardTitle className="text-3xl font-semibold tabular-nums">{value}</CardTitle></CardHeader>
       {hint && <CardContent className="text-muted-foreground text-xs">{hint}</CardContent>}
     </Card>
