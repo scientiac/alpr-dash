@@ -27,16 +27,20 @@ declare global {
   } } } }
 }
 
+let initialised = ""
+let onCredential: (credential: string) => void = () => {}
+
 /** The official "Sign in with Google" button (Google Identity Services). */
 export function GoogleButton({ clientId, onDone, onError }: { clientId: string; onDone: () => void; onError: (m: string) => void }) {
   const el = useRef<HTMLDivElement>(null)
+  onCredential = (credential) => { api("/auth/google", { json: { credential } }).then(onDone, (e) => onError(e.message)) }
   useEffect(() => {
     const render = () => {
-      window.google!.accounts.id.initialize({
-        client_id: clientId,
-        callback: ({ credential }) => api("/auth/google", { json: { credential } }).then(onDone, (e) => onError(e.message)),
-      })
-      window.google!.accounts.id.renderButton(el.current!, { theme: "outline", size: "large", shape: "pill", width: 280 })
+      if (initialised !== clientId) {        // initialise once (React runs effects twice in development)
+        window.google!.accounts.id.initialize({ client_id: clientId, callback: ({ credential }) => onCredential(credential) })
+        initialised = clientId
+      }
+      if (el.current) window.google!.accounts.id.renderButton(el.current, { theme: "outline", size: "large", shape: "pill", width: 280 })
     }
     if (window.google) return render()
     const s = document.createElement("script")
@@ -44,6 +48,6 @@ export function GoogleButton({ clientId, onDone, onError }: { clientId: string; 
     s.async = true
     s.onload = render
     document.head.appendChild(s)
-  }, [clientId, onDone, onError])
+  }, [clientId])
   return <div ref={el} />
 }
