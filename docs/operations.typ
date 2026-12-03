@@ -184,6 +184,15 @@ Data lives in Docker volumes: `pgdata` (database), `data` (photos, uploads, anno
 
 By default photos and videos are stored in the `data` volume. For large deployments or easier backups use S3-compatible object storage (AWS S3, Cloudflare R2, MinIO, Backblaze B2, ...): create a *private* bucket and an access key with read/write rights to it, then set `S3_BUCKET`, `S3_ENDPOINT_URL` (not needed for AWS), `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`. Files stay private: the API checks the user and then sends a link that expires after 10 minutes. Live frames always stay in the `data` volume.
 
+== Model storage <sec:models>
+
+There are two kinds of models:
+
+- *Built-in*: folders in `models/` (each with a `model.yaml`), shipped with the code and mounted read-only into the containers. Change them by updating the code; they cannot be deleted from the dashboard.
+- *Uploaded*: zips installed by an admin on the *Models* page. The server checks the zip and loads the model once, then stores the *zip* in file storage (`models/<name>-<hash>.zip`, local volume or S3) and a row in the database (name, kind, manifest, SHA-256, size, who uploaded it, when).
+
+Each process (API, every worker, on any machine) unpacks the uploaded zips it needs into its own cache (`MODEL_CACHE_DIR`, default `data/model-cache`) and checks the hash, so a new or deleted model reaches all workers without copying files by hand, and a lost cache is rebuilt by itself. Because models live in the database and file storage, the normal backup (below) covers them. A model used by a profile cannot be deleted: change the profile first.
+
 == Backups and restore
 
 Back up the database and the files, e.g. daily from cron:

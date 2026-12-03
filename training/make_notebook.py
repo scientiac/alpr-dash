@@ -62,6 +62,7 @@ Choose **one** of the options below and set `CHARS` to the folder that contains 
   Copy your API key, workspace, project and version from that code.
 * **Kaggle:** *Add Input* → search the dataset → it appears under `/kaggle/input/...`.
 * **Your own:** upload a zip (Colab: folder icon on the left) and unzip it.
+* **Corrections from the dashboard:** export *Training data* on the Traffic records page, upload and unzip it, set `OCR_EXPORT`.
 """)
 
 code("""
@@ -72,13 +73,16 @@ WORKSPACE, PROJECT, VERSION = "", "", 1
 # EDIT: option B, a folder that already contains data.yaml (Kaggle input or an unzipped upload)
 CHARS = ""
 
-if ROBOFLOW_API_KEY and not CHARS:
+# EDIT: option C, a training-data export from the dashboard (Traffic records → Export → Training data),
+# unzipped. It already holds plate crops with corrected text, so step 2 is skipped.
+OCR_EXPORT = ""
+
+if ROBOFLOW_API_KEY and not CHARS and not OCR_EXPORT:
     from roboflow import Roboflow
     ds = Roboflow(api_key=ROBOFLOW_API_KEY).workspace(WORKSPACE).project(PROJECT).version(VERSION).download(
         "yolov8", location=f"{WORK}/chars")
     CHARS = ds.location
-print("character dataset:", CHARS)
-!cat "{CHARS}/data.yaml" | head -20
+print("character dataset:", CHARS or "(using the dashboard export)")
 """)
 
 md("""
@@ -90,8 +94,12 @@ Devanagari text they stand for, run that cell again, then this one.
 """)
 
 code("""
-!python prepare_ocr.py "{CHARS}" ocrdata
-!head -5 ocrdata/train.csv
+if OCR_EXPORT:
+    OCRDATA = f"{OCR_EXPORT}/ocr"                    # already prepared by the dashboard
+else:
+    !python prepare_ocr.py "{CHARS}" ocrdata
+    OCRDATA = "ocrdata"
+!head -5 "{OCRDATA}/train.csv"
 """)
 
 md("""
@@ -104,8 +112,8 @@ Watch **val_plate_acc** (whole plate right).
 
 code("""
 !wget -q -O cct_s_v2.yaml https://raw.githubusercontent.com/ankandrew/fast-plate-ocr/master/models/cct_s_v2.yaml
-!fast-plate-ocr train --model-config-file cct_s_v2.yaml --plate-config-file ocrdata/plate_config.yaml \\
-    --annotations ocrdata/train.csv --val-annotations ocrdata/val.csv \\
+!fast-plate-ocr train --model-config-file cct_s_v2.yaml --plate-config-file "{OCRDATA}/plate_config.yaml" \\
+    --annotations "{OCRDATA}/train.csv" --val-annotations "{OCRDATA}/val.csv" \\
     --epochs 150 --batch-size 128 --early-stopping-patience 25 --output-dir runs/ocr
 """)
 
@@ -113,7 +121,7 @@ code("""
 import glob, os
 best = sorted(glob.glob("runs/ocr/**/*.keras", recursive=True), key=os.path.getmtime)[-1]
 print("best model:", best)
-!fast-plate-ocr export --model "{best}" --format onnx --plate-config-file ocrdata/plate_config.yaml --save-dir export/ocr
+!fast-plate-ocr export --model "{best}" --format onnx --plate-config-file "{OCRDATA}/plate_config.yaml" --save-dir export/ocr
 ONNX = sorted(glob.glob("export/ocr/*.onnx"))[-1]
 print("exported:", ONNX)
 """)
@@ -123,20 +131,20 @@ md("## 4. Check it on the validation plates")
 code("""
 import csv
 from fast_plate_ocr import LicensePlateRecognizer
-ocr = LicensePlateRecognizer(onnx_model_path=ONNX, plate_config_path="ocrdata/plate_config.yaml", device="cpu")
-rows = list(csv.DictReader(open("ocrdata/val.csv", encoding="utf-8")))
+ocr = LicensePlateRecognizer(onnx_model_path=ONNX, plate_config_path=f"{OCRDATA}/plate_config.yaml", device="cpu")
+rows = list(csv.DictReader(open(f"{OCRDATA}/val.csv", encoding="utf-8")))
 right = 0
 for r in rows:
-    got = ocr.run_one("ocrdata/" + r["image_path"]).plate.replace("_", "")
+    got = ocr.run_one(f"{OCRDATA}/" + r["image_path"]).plate.replace("_", "")
     right += got == r["plate_text"]
 print(f"whole plate right: {right}/{len(rows)} = {100 * right / max(len(rows), 1):.1f}%")
 for r in rows[:8]:
-    print(r["plate_text"], "->", ocr.run_one("ocrdata/" + r["image_path"]).plate.replace("_", ""))
+    print(r["plate_text"], "->", ocr.run_one(f"{OCRDATA}/" + r["image_path"]).plate.replace("_", ""))
 """)
 
 code("""
 # EDIT the name and description if you like
-!python package.py ocr ocr-nepali-v1 "{ONNX}" ocrdata/plate_config.yaml --title "Plate OCR, Nepali (Devanagari) v1" --language devanagari --min-len 5 --max-len 16
+!python package.py ocr ocr-nepali-v1 "{ONNX}" "{OCRDATA}/plate_config.yaml" --title "Plate OCR, Nepali (Devanagari) v1" --language devanagari --min-len 5 --max-len 16
 """)
 
 md("""
@@ -150,7 +158,8 @@ Ultralytics (YOLO) is AGPL-3.0 licensed: fine for study and internal use; check 
 """)
 
 code("""
-# EDIT: folder with data.yaml of a plate-box dataset (or use the Roboflow download as above)
+# EDIT: folder with data.yaml of a plate-box dataset (or use the Roboflow download as above).
+# A dashboard export has one: PLATES = f"{OCR_EXPORT}/detector"
 PLATES = ""
 
 if PLATES:

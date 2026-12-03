@@ -145,7 +145,7 @@ The application keeps any script: plate text is stored as Unicode, spaces and pu
 
 == Plate crops for OCR
 
-The system can make the crops for you: process your videos with the current profile, then export the plate photos (*Traffic records*, filter by source, *Export CSV*; the photos are in the media folder). Plates it could not read are useful too: they are the hard cases. Correct every text by hand. The OCR training expects a CSV:
+The system can make the training data for you (@sec:export). Otherwise the OCR training expects a CSV:
 
 ```
 image_path,plate_text
@@ -154,6 +154,21 @@ crops/0002.jpg,KR992ES
 ```
 
 Split it 90/10 into `train.csv` and `val.csv`, by *video*, not by image, so the validation plates are not near-copies of training plates.
+
+== From corrected records <sec:export>
+
+The easiest source of training data is the system itself:
+
++ Process footage with the current profile (*Uploads* or a camera).
++ On *Traffic records*, open each record and correct what is wrong: plate text, status, vehicle type, colour, make, direction. *Save corrections* (or *Mark as checked* when it is right). The models' first values are kept on the record, so you can see later what they got wrong. Filter *Checked: Not checked* to find the rest.
++ *Export → Training data → From checked records* (the current filters apply, e.g. one camera or one week). The zip has:
+  - `ocr/`: plate crops, `train.csv`, `val.csv`, `plate_config.yaml` (alphabet made from the plates), ready for fast-plate-ocr;
+  - `detector/`: vehicle photos with the plate box in YOLO format and `data.yaml`, for a plate detector;
+  - `vehicles/`: vehicle photos and `labels.csv` (type, colour, make, direction), for vehicle classifiers or to measure the attribute model.
+
+Records are split into training and validation by source video. In the Colab/Kaggle notebook set `OCR_EXPORT` to the unzipped folder (and `PLATES = f"{OCR_EXPORT}/detector"` for the detector). Retrain, install the new model, compare it with the old one on the test set (@sec:test), then process new footage and repeat: every round of corrections makes the next model better.
+
+Plate boxes are saved for records made after this feature was added; older records give OCR and vehicle data only.
 
 == Boxes for a plate detector
 
@@ -258,8 +273,8 @@ conf: 0.4
 
 Install it either way:
 
-- *Dashboard*: zip the folder, open *Models*, give it a name and upload the zip. The server checks the manifest and actually loads the model before accepting it.
-- *Files*: copy the folder into the model store (`models/` locally, the `./models` folder mounted into Docker); it appears in the list at once.
+- *Dashboard* (for deployments): zip the folder, open *Models*, give it a name and upload the zip. The server checks the manifest and loads the model before accepting it, then keeps the zip in file storage and its details in the database, so every worker gets it (see Model storage in the operations guide).
+- *Files* (for development): copy the folder into `models/` in the code; it becomes a built-in model.
 
 Then press *New profile* and choose the new model for its slot, keeping the other models (e.g. the existing vehicle detector).
 

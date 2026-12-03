@@ -10,7 +10,7 @@ approval, swappable models for other countries and scripts.
 
 ```
 backend/    Django REST API + worker (Python)      frontend/  React + shadcn/ui (Vite)
-backend/anpr/  recognition engine (no web code)    models/    model store (model.yaml per model)
+backend/anpr/  recognition engine (no web code)    models/    built-in models (uploaded ones: DB + storage)
 testset/    test videos + ground truth             docs/      report and guides
 training/   notebook + scripts to train models on a free GPU (Colab / Kaggle)
 ```
